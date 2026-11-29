@@ -1,0 +1,429 @@
+/* ============================================================================
+   مشروع التخرج: النظام الذكي لإدارة الموارد البشرية والتنبؤ بتسرب الكفاءات
+   قاعدة البيانات: HR_SmartAnalyticsDB
+   إصدار المخطط والتكامل مع الذكاء الاصطناعي: v2026-11-24
+   عدد الجداول: 7 جداول مركزة + View (40 عموداً) + Stored Procedure
+   ============================================================================ */
+
+USE master;
+GO
+
+-- 1. حذف القاعدة القديمة إن وجدت لبدء بناء نظيف
+IF DB_ID('HR_SmartAnalyticsDB') IS NOT NULL
+BEGIN
+    ALTER DATABASE HR_SmartAnalyticsDB SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE HR_SmartAnalyticsDB;
+END
+GO
+
+CREATE DATABASE HR_SmartAnalyticsDB;
+GO
+
+USE HR_SmartAnalyticsDB;
+GO
+
+/* ============================================================================
+   المرحلة 1: إنشاء الجداول السبعة (من الأب إلى الابن)
+   ============================================================================ */
+
+-- 1. جدول الأقسام
+CREATE TABLE Departments (
+    DepartmentId INT IDENTITY(1,1) PRIMARY KEY,
+    DepartmentName NVARCHAR(100) NOT NULL UNIQUE
+);
+
+-- 2. جدول الموظفين (الهوية + الصلاحيات + مدخلات الـ AI)
+CREATE TABLE Employees (
+    EmployeeId INT IDENTITY(1,1) PRIMARY KEY,
+    EmployeeCode NVARCHAR(20) NOT NULL UNIQUE,
+    FullName NVARCHAR(150) NOT NULL,
+    Email NVARCHAR(150) NOT NULL UNIQUE,
+    PasswordHash NVARCHAR(255) NOT NULL, -- لتسجيل الدخول المباشر في MVC
+    Role NVARCHAR(20) NOT NULL DEFAULT 'Employee'
+        CHECK (Role IN ('Employee', 'Manager', 'HR', 'Admin')),
+
+    DepartmentId INT NOT NULL FOREIGN KEY REFERENCES Departments(DepartmentId),
+    ManagerId INT NULL FOREIGN KEY REFERENCES Employees(EmployeeId), -- ربط ذاتي بالمدير المباشر
+
+    JobTitle NVARCHAR(100) NOT NULL,
+    JobLevel INT NOT NULL DEFAULT 1 CHECK (JobLevel BETWEEN 1 AND 5),
+    CurrentSalary DECIMAL(10, 2) NOT NULL CHECK (CurrentSalary > 0),
+    PercentSalaryHike DECIMAL(5, 2) NOT NULL DEFAULT 0,
+
+    HireDate DATE NOT NULL,
+    LastPromotionDate DATE NULL,
+    DistanceFromHome INT NOT NULL DEFAULT 0,
+    Education INT NOT NULL DEFAULT 3 CHECK (Education BETWEEN 1 AND 5),
+    EducationField NVARCHAR(100) NULL,
+    BusinessTravel NVARCHAR(50) NOT NULL DEFAULT 'Travel_Rarely',
+    NumCompaniesWorked INT NOT NULL DEFAULT 0,
+    TrainingTimesLastYear INT NOT NULL DEFAULT 0,
+    AnnualLeaveBalance INT NOT NULL DEFAULT 14,
+
+    Status NVARCHAR(20) NOT NULL DEFAULT 'Active'
+        CHECK (Status IN ('Active', 'Resigned')),
+    ResignationDate DATE NULL
+);
+
+-- 3. جدول الحضور والانصراف
+CREATE TABLE Attendance (
+    AttendanceId INT IDENTITY(1,1) PRIMARY KEY,
+    EmployeeId INT NOT NULL FOREIGN KEY REFERENCES Employees(EmployeeId),
+    WorkDate DATE NOT NULL,
+    CheckInTime TIME NULL,
+    CheckOutTime TIME NULL,
+    IsAbsent BIT NOT NULL DEFAULT 0,
+
+    CONSTRAINT UQ_Employee_WorkDate UNIQUE (EmployeeId, WorkDate) -- منع تكرار بصمة نفس اليوم
+);
+
+-- 4. جدول تقييم الأداء (مدخلات تقييم المدير للـ AI)
+CREATE TABLE Performance (
+    PerformanceId INT IDENTITY(1,1) PRIMARY KEY,
+    EmployeeId INT NOT NULL FOREIGN KEY REFERENCES Employees(EmployeeId),
+    ReviewDate DATE NOT NULL,
+    PerformanceRating INT NOT NULL CHECK (PerformanceRating BETWEEN 1 AND 4),
+    JobInvolvement INT NOT NULL CHECK (JobInvolvement BETWEEN 1 AND 4)
+);
+
+-- 5. جدول استبيانات الرضا
+CREATE TABLE SurveyResponses (
+    ResponseId INT IDENTITY(1,1) PRIMARY KEY,
+    EmployeeId INT NOT NULL FOREIGN KEY REFERENCES Employees(EmployeeId),
+    EnvironmentSatisfaction INT NOT NULL CHECK (EnvironmentSatisfaction BETWEEN 1 AND 4),
+    JobSatisfaction INT NOT NULL CHECK (JobSatisfaction BETWEEN 1 AND 4),
+    WorkLifeBalance INT NOT NULL CHECK (WorkLifeBalance BETWEEN 1 AND 4),
+    CommentText NVARCHAR(MAX) NULL,
+    SubmittedAt DATETIME NOT NULL DEFAULT GETDATE()
+);
+
+-- 6. جدول الطلبات الموحد (إجازة، زيادة راتب، إذن خروج، سلفة، شكوى، بلاغ سري)
+CREATE TABLE EmployeeRequests (
+    RequestId INT IDENTITY(1,1) PRIMARY KEY,
+    EmployeeId INT NULL FOREIGN KEY REFERENCES Employees(EmployeeId), -- يقبل NULL للبلاغ السري
+    RequestType NVARCHAR(30) NOT NULL
+        CHECK (RequestType IN ('Leave', 'SalaryIncrease', 'ExitPermit', 'Advance', 'Complaint', 'AnonymousReport')),
+    Title NVARCHAR(150) NOT NULL,
+    Description NVARCHAR(MAX) NULL,
+
+    StartDate DATE NULL,
+    EndDate DATE NULL,
+    ExitTime TIME NULL,
+    AdvanceAmount DECIMAL(10, 2) NULL,
+    CurrentSalary DECIMAL(10, 2) NULL,
+    RequestedRaiseAmount DECIMAL(10, 2) NULL,
+
+    AttachmentPath NVARCHAR(255) NULL,
+    AttachmentName NVARCHAR(150) NULL,
+
+    ManagerStatus NVARCHAR(20) NOT NULL DEFAULT 'Pending'
+        CHECK (ManagerStatus IN ('Pending', 'Approved', 'Rejected')),
+    HRStatus NVARCHAR(20) NOT NULL DEFAULT 'Pending'
+        CHECK (HRStatus IN ('Pending', 'Approved', 'Rejected')),
+    ManagerNote NVARCHAR(500) NULL,
+    CreatedAt DATETIME NOT NULL DEFAULT GETDATE()
+);
+
+-- 7. جدول نتائج تنبؤ الذكاء الاصطناعي (الإصدار v2026-11-24)
+CREATE TABLE AttritionPredictions (
+    PredictionId INT IDENTITY(1,1) PRIMARY KEY,
+    EmployeeId INT NOT NULL FOREIGN KEY REFERENCES Employees(EmployeeId),
+    ModelVersion NVARCHAR(50) NOT NULL DEFAULT 'v2026-11-24',
+    RiskProbability DECIMAL(5, 2) NOT NULL CHECK (RiskProbability BETWEEN 0 AND 100),
+    RiskLevel NVARCHAR(20) NOT NULL CHECK (RiskLevel IN ('low', 'medium', 'high')),
+    PrimaryReason NVARCHAR(250) NULL, -- عامل SHAP الأبرز
+    SuggestedAction NVARCHAR(250) NULL,
+    PredictionDate DATETIME NOT NULL DEFAULT GETDATE(),
+    IsLatest BIT NOT NULL DEFAULT 1
+);
+GO
+
+/* ============================================================================
+   المرحلة 2: الفهارس (Indexes) لتسريع الاستعلامات والربط
+   ============================================================================ */
+
+CREATE INDEX IX_Attendance_Employee_Date 
+    ON Attendance(EmployeeId, WorkDate) INCLUDE (CheckInTime, CheckOutTime, IsAbsent);
+
+CREATE INDEX IX_Performance_Employee_Date 
+    ON Performance(EmployeeId, ReviewDate DESC);
+
+CREATE INDEX IX_Survey_Employee_Date 
+    ON SurveyResponses(EmployeeId, SubmittedAt DESC);
+
+CREATE INDEX IX_Predictions_Latest 
+    ON AttritionPredictions(IsLatest, RiskLevel) INCLUDE (EmployeeId, RiskProbability);
+
+CREATE INDEX IX_Requests_Status 
+    ON EmployeeRequests(ManagerStatus, HRStatus);
+GO
+
+/* ============================================================================
+   المرحلة 3: عرض الميزات للذكاء الاصطناعي (vw_AI_EmployeeFeatures)
+   - يخرج صفاً واحداً لكل موظف نشط بـ 40 عموداً (employee_id + 39 ميزة)
+   - الدوام الرسمي: 09:00 إلى 17:00 ومهلة التأخير 15 دقيقة (09:15)
+   - اتجاهات التغير: مقارنة آخر 90 يوماً بالفترة الأسبق (91 إلى 365 يوماً)
+   ============================================================================ */
+
+CREATE OR ALTER VIEW dbo.vw_AI_EmployeeFeatures AS
+WITH SnapshotRef AS (
+    -- آخر تاريخ مسجل في الحضور كنقطة مرجعية للنوافذ الزمنية (يعمل مع بيانات 2015 أو الحديثة)
+    SELECT ISNULL(MAX(WorkDate), CAST(GETDATE() AS DATE)) AS SnapDate
+    FROM Attendance
+),
+DailyAttendance AS (
+    -- حساب دقائق التأخير والمغادرة والعمل الإضافي لأيام العمل المكتملة فقط
+    SELECT 
+        a.EmployeeId,
+        a.WorkDate,
+        DATEDIFF(DAY, a.WorkDate, s.SnapDate) AS DaysAgo,
+        a.IsAbsent,
+        CASE WHEN a.IsAbsent = 0 AND a.CheckInTime IS NOT NULL AND a.CheckOutTime IS NOT NULL THEN 1 ELSE 0 END AS IsCompleted,
+
+        -- ساعات العمل (الخروج - الدخول بدون خصم استراحة)
+        CASE WHEN a.IsAbsent = 0 AND a.CheckInTime IS NOT NULL AND a.CheckOutTime IS NOT NULL 
+             THEN DATEDIFF(MINUTE, a.CheckInTime, a.CheckOutTime) / 60.0 ELSE NULL END AS WorkHours,
+
+        -- التأخير: الدقائق بعد 09:15
+        CASE WHEN a.IsAbsent = 0 AND a.CheckInTime IS NOT NULL AND a.CheckOutTime IS NOT NULL 
+             THEN CASE WHEN a.CheckInTime > '09:15:00' THEN DATEDIFF(MINUTE, '09:15:00', a.CheckInTime) ELSE 0 END 
+             ELSE NULL END AS LateMinutes,
+
+        -- المغادرة المبكرة: الدقائق قبل 17:00
+        CASE WHEN a.IsAbsent = 0 AND a.CheckInTime IS NOT NULL AND a.CheckOutTime IS NOT NULL 
+             THEN CASE WHEN a.CheckOutTime < '17:00:00' THEN DATEDIFF(MINUTE, a.CheckOutTime, '17:00:00') ELSE 0 END 
+             ELSE NULL END AS EarlyLeaveMinutes,
+
+        -- العمل الإضافي: الدقائق بعد 17:00
+        CASE WHEN a.IsAbsent = 0 AND a.CheckInTime IS NOT NULL AND a.CheckOutTime IS NOT NULL 
+             THEN CASE WHEN a.CheckOutTime > '17:00:00' THEN DATEDIFF(MINUTE, '17:00:00', a.CheckOutTime) ELSE 0 END 
+             ELSE NULL END AS OvertimeMinutes
+    FROM Attendance a
+    CROSS JOIN SnapshotRef s
+    WHERE DATEDIFF(DAY, a.WorkDate, s.SnapDate) BETWEEN 0 AND 364
+),
+AbsenceStreaks AS (
+    -- تحديد فترات الغياب المتصلة خلال 365 يوماً لحساب Spells و Max Streak و Bradford
+    SELECT 
+        EmployeeId,
+        COUNT(*) AS StreakLength
+    FROM (
+        SELECT 
+            EmployeeId,
+            IsAbsent,
+            ROW_NUMBER() OVER (PARTITION BY EmployeeId ORDER BY WorkDate) -
+            ROW_NUMBER() OVER (PARTITION BY EmployeeId, IsAbsent ORDER BY WorkDate) AS Grp
+        FROM DailyAttendance
+    ) t
+    WHERE IsAbsent = 1
+    GROUP BY EmployeeId, Grp
+),
+AbsenceSummary AS (
+    SELECT 
+        EmployeeId,
+        COUNT(*) AS absence_spells_365,
+        MAX(StreakLength) AS max_absence_streak_365
+    FROM AbsenceStreaks
+    GROUP BY EmployeeId
+),
+AttendanceAgg AS (
+    -- تجميع مؤشرات الـ 90 يوماً والـ 365 يوماً وحساب الاتجاهات (Trends)
+    SELECT 
+        EmployeeId,
+        -- ساعات العمل
+        ISNULL(AVG(WorkHours), 0) AS avg_work_hours_365,
+        ISNULL(AVG(CASE WHEN DaysAgo <= 89 THEN WorkHours END), 0) AS avg_work_hours_90,
+        ISNULL(AVG(CASE WHEN DaysAgo <= 89 THEN WorkHours END), 0) - 
+            ISNULL(AVG(CASE WHEN DaysAgo BETWEEN 90 AND 364 THEN WorkHours END), 0) AS work_hours_trend,
+        ISNULL(STDEV(WorkHours), 0) AS std_work_hours_365,
+
+        -- التأخير
+        CAST(SUM(CASE WHEN LateMinutes > 0 THEN 1 ELSE 0 END) AS FLOAT) / NULLIF(SUM(IsCompleted), 0) AS late_rate_365,
+        SUM(CASE WHEN DaysAgo <= 89 AND LateMinutes > 0 THEN 1 ELSE 0 END) AS late_count_90,
+        ISNULL(AVG(CASE WHEN DaysAgo <= 89 THEN CAST(LateMinutes AS FLOAT) END), 0) AS avg_late_minutes_90,
+        (CAST(SUM(CASE WHEN DaysAgo <= 89 AND LateMinutes > 0 THEN 1 ELSE 0 END) AS FLOAT) / NULLIF(SUM(CASE WHEN DaysAgo <= 89 THEN IsCompleted ELSE 0 END), 0)) -
+        (CAST(SUM(CASE WHEN DaysAgo BETWEEN 90 AND 364 AND LateMinutes > 0 THEN 1 ELSE 0 END) AS FLOAT) / NULLIF(SUM(CASE WHEN DaysAgo BETWEEN 90 AND 364 THEN IsCompleted ELSE 0 END), 0)) AS late_trend,
+
+        -- المغادرة المبكرة والعمل الإضافي
+        CAST(SUM(CASE WHEN EarlyLeaveMinutes > 0 THEN 1 ELSE 0 END) AS FLOAT) / NULLIF(SUM(IsCompleted), 0) AS early_leave_rate_365,
+        SUM(CASE WHEN DaysAgo <= 89 AND EarlyLeaveMinutes > 0 THEN 1 ELSE 0 END) AS early_leave_count_90,
+        ISNULL(SUM(CASE WHEN DaysAgo <= 89 THEN OvertimeMinutes ELSE 0 END) / 60.0, 0) AS overtime_hours_90,
+        CAST(SUM(CASE WHEN OvertimeMinutes > 0 THEN 1 ELSE 0 END) AS FLOAT) / NULLIF(SUM(IsCompleted), 0) AS overtime_rate_365,
+
+        -- الغياب
+        SUM(CAST(IsAbsent AS INT)) AS absence_days_365,
+        SUM(CASE WHEN DaysAgo <= 89 THEN CAST(IsAbsent AS INT) ELSE 0 END) AS absence_days_90,
+        (CAST(SUM(CASE WHEN DaysAgo <= 89 THEN CAST(IsAbsent AS INT) ELSE 0 END) AS FLOAT) / NULLIF(COUNT(CASE WHEN DaysAgo <= 89 THEN 1 END), 0)) -
+        (CAST(SUM(CASE WHEN DaysAgo BETWEEN 90 AND 364 THEN CAST(IsAbsent AS INT) ELSE 0 END) AS FLOAT) / NULLIF(COUNT(CASE WHEN DaysAgo BETWEEN 90 AND 364 THEN 1 END), 0)) AS absence_trend
+    FROM DailyAttendance
+    GROUP BY EmployeeId
+),
+LatestPerf AS (
+    SELECT EmployeeId, PerformanceRating, JobInvolvement,
+           ROW_NUMBER() OVER (PARTITION BY EmployeeId ORDER BY ReviewDate DESC, PerformanceId DESC) AS rn
+    FROM Performance
+),
+LatestSurvey AS (
+    SELECT EmployeeId, EnvironmentSatisfaction, JobSatisfaction, WorkLifeBalance,
+           ROW_NUMBER() OVER (PARTITION BY EmployeeId ORDER BY SubmittedAt DESC, ResponseId DESC) AS rn
+    FROM SurveyResponses
+)
+SELECT 
+    e.EmployeeId AS employee_id,
+
+    -- مؤشرات الحضور (18 ميزة)
+    ROUND(ISNULL(att.avg_work_hours_365, 0), 4) AS avg_work_hours_365,
+    ROUND(ISNULL(att.avg_work_hours_90, 0), 4) AS avg_work_hours_90,
+    ROUND(ISNULL(att.work_hours_trend, 0), 4) AS work_hours_trend,
+    ROUND(ISNULL(att.std_work_hours_365, 0), 4) AS std_work_hours_365,
+    ROUND(ISNULL(att.late_rate_365, 0), 4) AS late_rate_365,
+    ISNULL(att.late_count_90, 0) AS late_count_90,
+    ROUND(ISNULL(att.avg_late_minutes_90, 0), 2) AS avg_late_minutes_90,
+    ROUND(ISNULL(att.late_trend, 0), 4) AS late_trend,
+    ROUND(ISNULL(att.early_leave_rate_365, 0), 4) AS early_leave_rate_365,
+    ISNULL(att.early_leave_count_90, 0) AS early_leave_count_90,
+    ROUND(ISNULL(att.overtime_hours_90, 0), 2) AS overtime_hours_90,
+    ROUND(ISNULL(att.overtime_rate_365, 0), 4) AS overtime_rate_365,
+    ISNULL(att.absence_days_365, 0) AS absence_days_365,
+    ISNULL(att.absence_days_90, 0) AS absence_days_90,
+    ROUND(ISNULL(att.absence_trend, 0), 4) AS absence_trend,
+    ISNULL(abs_s.absence_spells_365, 0) AS absence_spells_365,
+    POWER(ISNULL(abs_s.absence_spells_365, 0), 2) * ISNULL(att.absence_days_365, 0) AS bradford_factor_365,
+    ISNULL(abs_s.max_absence_streak_365, 0) AS max_absence_streak_365,
+
+    -- بيانات الموظف والوظيفة (14 ميزة)
+    DATEDIFF(MONTH, e.HireDate, snap.SnapDate) AS tenure_months,
+    DATEDIFF(MONTH, ISNULL(e.LastPromotionDate, e.HireDate), snap.SnapDate) AS months_since_promotion,
+    CASE WHEN DATEDIFF(MONTH, e.HireDate, snap.SnapDate) > 0 
+         THEN ROUND(CAST(DATEDIFF(MONTH, ISNULL(e.LastPromotionDate, e.HireDate), snap.SnapDate) AS FLOAT) / DATEDIFF(MONTH, e.HireDate, snap.SnapDate), 4)
+         ELSE 0 END AS promotion_stagnation,
+    e.JobLevel AS job_level,
+    e.CurrentSalary AS monthly_income,
+    e.PercentSalaryHike AS percent_salary_hike,
+    e.NumCompaniesWorked AS num_companies_worked,
+    e.TrainingTimesLastYear AS training_times_last_year,
+    e.DistanceFromHome AS distance_from_home,
+    e.Education AS education,
+    d.DepartmentName AS department,
+    e.JobTitle AS job_role,
+    e.BusinessTravel AS business_travel,
+    e.EducationField AS education_field,
+
+    -- الأداء والرضا (7 ميزات)
+    ISNULL(lp.JobInvolvement, 3) AS job_involvement,
+    ISNULL(lp.PerformanceRating, 3) AS performance_rating,
+    ISNULL(ls.EnvironmentSatisfaction, 3) AS environment_satisfaction,
+    ISNULL(ls.JobSatisfaction, 3) AS job_satisfaction,
+    ISNULL(ls.WorkLifeBalance, 3) AS work_life_balance,
+    ROUND((ISNULL(ls.EnvironmentSatisfaction, 3) + ISNULL(ls.JobSatisfaction, 3) + ISNULL(ls.WorkLifeBalance, 3)) / 3.0, 2) AS satisfaction_mean,
+    (SELECT MIN(v) FROM (VALUES (ISNULL(ls.EnvironmentSatisfaction, 3)), (ISNULL(ls.JobSatisfaction, 3)), (ISNULL(ls.WorkLifeBalance, 3))) AS val(v)) AS satisfaction_min
+
+FROM Employees e
+INNER JOIN Departments d ON e.DepartmentId = d.DepartmentId
+CROSS JOIN SnapshotRef snap
+LEFT JOIN AttendanceAgg att ON e.EmployeeId = att.EmployeeId
+LEFT JOIN AbsenceSummary abs_s ON e.EmployeeId = abs_s.EmployeeId
+LEFT JOIN LatestPerf lp ON e.EmployeeId = lp.EmployeeId AND lp.rn = 1
+LEFT JOIN LatestSurvey ls ON e.EmployeeId = ls.EmployeeId AND ls.rn = 1
+WHERE e.Status = 'Active';
+GO
+
+/* ============================================================================
+   المرحلة 4: الإجراء المخزن لحفظ التنبؤات (sp_SaveAttritionPrediction)
+   ============================================================================ */
+
+CREATE OR ALTER PROCEDURE dbo.sp_SaveAttritionPrediction
+    @EmployeeId INT,
+    @RiskProbability DECIMAL(5, 2),
+    @RiskLevel NVARCHAR(20),
+    @PrimaryReason NVARCHAR(250) = NULL,
+    @SuggestedAction NVARCHAR(250) = NULL,
+    @ModelVersion NVARCHAR(50) = 'v2026-11-24'
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    -- حماية: إذا أرسل كود البايثون الاحتمالية بين 0 و 1 يتم تحويلها لنسبة مئوية
+    IF @RiskProbability <= 1.00 AND @RiskProbability > 0
+        SET @RiskProbability = @RiskProbability * 100.0;
+
+    -- توحيد مستوى الخطر بأحرف صغيرة (low, medium, high)
+    SET @RiskLevel = LOWER(LTRIM(RTRIM(@RiskLevel)));
+
+    -- أرشفة التنبؤ السابق
+    UPDATE AttritionPredictions
+    SET IsLatest = 0
+    WHERE EmployeeId = @EmployeeId AND IsLatest = 1;
+
+    -- حفظ التنبؤ الجديد
+    INSERT INTO AttritionPredictions (
+        EmployeeId, ModelVersion, RiskProbability, RiskLevel, 
+        PrimaryReason, SuggestedAction, PredictionDate, IsLatest
+    )
+    VALUES (
+        @EmployeeId, @ModelVersion, @RiskProbability, @RiskLevel, 
+        @PrimaryReason, @SuggestedAction, GETDATE(), 1
+    );
+END;
+GO
+
+/* ============================================================================
+   المرحلة 5: بيانات تجريبية أولية لاختبار الربط مع MVC والـ AI
+   ============================================================================ */
+
+INSERT INTO Departments (DepartmentName)
+VALUES ('Sales'), ('Research & Development'), ('Human Resources');
+GO
+
+INSERT INTO Employees (
+    EmployeeCode, FullName, Email, PasswordHash, Role, DepartmentId, ManagerId,
+    JobTitle, JobLevel, CurrentSalary, PercentSalaryHike, HireDate, LastPromotionDate,
+    DistanceFromHome, Education, EducationField, BusinessTravel, NumCompaniesWorked, TrainingTimesLastYear
+)
+VALUES 
+('EMP-001', N'أحمد المنصور', 'admin@company.com', 'HASH_123456', 'Admin', 3, NULL,
+ 'System Administrator', 4, 2200.00, 12.0, '2021-01-10', '2024-01-10', 5, 4, 'Technical Degree', 'Non-Travel', 1, 3),
+
+('EMP-002', N'سارة العلي', 'hr@company.com', 'HASH_123456', 'HR', 3, 1,
+ 'Human Resources Specialist', 3, 1600.00, 14.0, '2022-03-15', '2024-06-01', 8, 4, 'Human Resources', 'Travel_Rarely', 2, 4),
+
+('EMP-003', N'خالد الزعبي', 'manager@company.com', 'HASH_123456', 'Manager', 1, 1,
+ 'Sales Manager', 4, 2500.00, 15.0, '2020-05-01', '2023-05-01', 12, 3, 'Marketing', 'Travel_Frequently', 3, 2),
+
+('EMP-004', N'عمر الخطيب', 'employee@company.com', 'HASH_123456', 'Employee', 1, 3,
+ 'Sales Executive', 2, 950.00, 11.0, '2023-02-01', NULL, 22, 3, 'Marketing', 'Travel_Frequently', 1, 2);
+GO
+
+INSERT INTO Attendance (EmployeeId, WorkDate, CheckInTime, CheckOutTime, IsAbsent)
+VALUES
+(4, DATEADD(DAY, -2, GETDATE()),   '09:30:00', '18:00:00', 0),
+(4, DATEADD(DAY, -3, GETDATE()),   '09:05:00', '16:40:00', 0),
+(4, DATEADD(DAY, -4, GETDATE()),   NULL,       NULL,       1),
+(4, DATEADD(DAY, -5, GETDATE()),   NULL,       NULL,       1),
+(4, DATEADD(DAY, -10, GETDATE()),  '09:00:00', '17:00:00', 0),
+(4, DATEADD(DAY, -120, GETDATE()), '08:55:00', '17:00:00', 0),
+(4, DATEADD(DAY, -121, GETDATE()), '09:00:00', '17:30:00', 0),
+(4, DATEADD(DAY, -150, GETDATE()), '09:00:00', '17:00:00', 0);
+
+INSERT INTO Performance (EmployeeId, ReviewDate, PerformanceRating, JobInvolvement)
+VALUES (3, '2026-06-01', 4, 3), (4, '2026-06-01', 3, 2);
+
+INSERT INTO SurveyResponses (EmployeeId, EnvironmentSatisfaction, JobSatisfaction, WorkLifeBalance, CommentText)
+VALUES 
+(3, 4, 4, 3, N'بيئة العمل ممتازة والدعم الإداري واضح'),
+(4, 2, 2, 1, N'ضغط العمل مرتفع والمسافة بعيدة');
+
+INSERT INTO EmployeeRequests (EmployeeId, RequestType, Title, Description, StartDate, EndDate)
+VALUES 
+(4, 'Leave', N'إجازة سنوية', N'ظروف عائلية خاصة', DATEADD(DAY, 5, GETDATE()), DATEADD(DAY, 7, GETDATE())),
+(NULL, 'AnonymousReport', N'ملاحظة حول توزيع المهام', N'يوجد ضغط غير متوازن في قسم المبيعات', NULL, NULL);
+GO
+
+-- اختبار حفظ تنبؤ تجريبي للموظف رقم 4
+EXEC dbo.sp_SaveAttritionPrediction 
+    @EmployeeId = 4,
+    @RiskProbability = 0.425,
+    @RiskLevel = 'HIGH',
+    @PrimaryReason = N'ارتفاع ساعات العمل الإضافي وانخفاض التوازن بين العمل والحياة',
+    @SuggestedAction = N'مراجعة جدول المناوبات وجلسة متابعة مع المدير المباشر';
+GO
