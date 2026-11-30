@@ -9,26 +9,34 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using DbRequest = SmartHR.Models.EmployeeRequest;
 using EmployeeRequest = SmartHR_Platform.Models.EmployeeRequest;
+
 namespace SmartHR_Platform.Controllers
 {
-    public record RecentDecisionItem(int RequestId, string EmployeeName, string Decision, string Note, string TimeText);
-    public record BulkApproveRequest(List<int> Ids, string? Note);
-    public record SupportTicketItem(string TicketNo, string Category, string Priority, string Summary, string Status, string CreatedAtText);
+    public record RecentDecisionItem(
+        int RequestId,
+        string EmployeeName,
+        string Decision,
+        string Note,
+        string TimeText
+    );
 
-    public interface IDashboardService
-    {
-        DashboardViewData GetDashboardData(string role, string employeeName);
-        Task SubmitRequestAsync(EmployeeRequest model, IFormFile? attachmentFile, bool isAnonymous, string webRootPath);
-        void EditRequest(int id, string? details, DateTime? startDate, DateTime? endDate, string? exitTime, decimal? advanceAmount, decimal? currentSalary, decimal? requestedRaiseAmount);
-        void CancelRequest(int id);
-        (bool Success, string Message, object? Payload) DecideRequest(int id, bool isApproved, string? managerNote);
-        (bool Success, string Message, object? Payload) BulkApprove(BulkApproveRequest? payload);
-        (bool Success, string Message, SupportTicketItem? Ticket) SubmitSupportTicket(string? category, string? priority, string? description, string? queryEmployeeName, string? identityName);
-        byte[] BuildExecutiveReportBytes();
-    }
+    public record BulkApproveRequest(
+        List<int> Ids,
+        string? Note
+    );
+
+    public record SupportTicketItem(
+        string TicketNo,
+        string Category,
+        string Priority,
+        string Summary,
+        string Status,
+        string CreatedAtText
+    );
 
     public record DashboardViewData(
         string CurrentRole,
@@ -49,22 +57,48 @@ namespace SmartHR_Platform.Controllers
         List<SupportTicketItem> SupportTickets
     );
 
+    public interface IDashboardService
+    {
+        DashboardViewData GetDashboardData(string role, string employeeName);
+        Task SubmitRequestAsync(EmployeeRequest model, IFormFile? attachmentFile, bool isAnonymous, string webRootPath);
+        void EditRequest(int id, string? details, DateTime? startDate, DateTime? endDate, string? exitTime, decimal? advanceAmount, decimal? currentSalary, decimal? requestedRaiseAmount);
+        void CancelRequest(int id);
+        (bool Success, string Message, object? Payload) DecideRequest(int id, bool isApproved, string? managerNote);
+        (bool Success, string Message, object? Payload) BulkApprove(BulkApproveRequest? payload);
+        (bool Success, string Message, SupportTicketItem? Ticket) SubmitSupportTicket(string? category, string? priority, string? description, string? queryEmployeeName, string? identityName);
+        byte[] BuildExecutiveReportBytes();
+    }
+
     public class DashboardService : IDashboardService
     {
         private readonly AppDbContext _dbContext;
         private static readonly object _syncLock = new();
 
-        private static readonly List<AuditLogEntry> _auditLogs = new()
-        {
-            new AuditLogEntry { Id = 1, Action = "تسجيل دخول النظام", PerformedBy = "System Admin", Timestamp = DateTime.Now.AddMinutes(-45), Details = "دخول ناجح إلى لوحة التحكم المؤسسية" },
-            new AuditLogEntry { Id = 2, Action = "ربط قاعدة البيانات", PerformedBy = "النظام", Timestamp = DateTime.Now.AddMinutes(-10), Details = "تفعيل الاتصال بقاعدة HR_SmartAnalyticsDB عبر Entity Framework Core" }
-        };
+        private static readonly List<AuditLogEntry> _auditLogs =
+        [
+            new AuditLogEntry
+            {
+                Id = 1,
+                Action = "تسجيل دخول النظام",
+                PerformedBy = "System Admin",
+                Timestamp = DateTime.Now.AddMinutes(-45),
+                Details = "دخول ناجح إلى لوحة التحكم المؤسسية"
+            },
+            new AuditLogEntry
+            {
+                Id = 2,
+                Action = "ربط قاعدة البيانات",
+                PerformedBy = "النظام",
+                Timestamp = DateTime.Now.AddMinutes(-10),
+                Details = "تفعيل الاتصال بقاعدة HR_SmartAnalyticsDB عبر Entity Framework Core"
+            }
+        ];
 
-        private static readonly List<SupportTicketItem> _supportTickets = new()
-        {
+        private static readonly List<SupportTicketItem> _supportTickets =
+        [
             new SupportTicketItem("TKT-2041", "عطل فني", "متوسط", "تأخر ظهور إشعار تعديل تاريخ الإجازة بعد الحفظ.", "قيد المعالجة", "منذ ساعتين"),
             new SupportTicketItem("TKT-2038", "صلاحيات", "عالية", "التحقق من عزل البلاغات السرية عن المدير المباشر.", "مفتوحة", "أمس")
-        };
+        ];
 
         public DashboardService(AppDbContext dbContext)
         {
@@ -110,7 +144,7 @@ namespace SmartHR_Platform.Controllers
             return RequestStatus.Pending;
         }
 
-        private EmployeeRequest MapToUiRequest(DbRequest dbReq)
+        private static EmployeeRequest MapToUiRequest(DbRequest dbReq)
         {
             bool isAnon = dbReq.RequestType is "AnonymousReport" || dbReq.EmployeeId == null;
             string empName = isAnon
@@ -126,6 +160,7 @@ namespace SmartHR_Platform.Controllers
             {
                 if (!string.IsNullOrWhiteSpace(dbReq.ManagerStatus) && dbReq.ManagerStatus != "Pending")
                     combinedNote = $"المدير: {dbReq.ManagerStatus}";
+
                 if (!string.IsNullOrWhiteSpace(dbReq.HRStatus) && dbReq.HRStatus != "Pending")
                     combinedNote = string.IsNullOrWhiteSpace(combinedNote)
                         ? $"HR: {dbReq.HRStatus}"
@@ -171,7 +206,7 @@ namespace SmartHR_Platform.Controllers
         {
             var validRoles = new[] { "Employee", "Manager", "HR", "Admin" };
             var normalizedRole = validRoles.Contains(role) ? role : "Employee";
-            var normalizedName = string.IsNullOrWhiteSpace(employeeName) ? "سارة العلي" : employeeName.Trim();
+            var normalizedName = string.IsNullOrWhiteSpace(employeeName) ? "موظف" : employeeName.Trim();
 
             bool canViewCompanyAnalytics = normalizedRole is "Manager" or "HR";
             bool canViewAuditTrail = normalizedRole == "Admin";
@@ -216,9 +251,11 @@ namespace SmartHR_Platform.Controllers
                     string decision = (r.ManagerStatus == "Rejected" || r.HRStatus == "Rejected") ? "مرفوض"
                         : (r.ManagerStatus == "Approved" && r.HRStatus == "Approved") ? "مقبول نهائياً"
                         : "مقبول من المدير";
+
                     string note = string.IsNullOrWhiteSpace(r.ManagerNote)
                         ? $"المدير: {r.ManagerStatus} | HR: {r.HRStatus}"
                         : r.ManagerNote;
+
                     return new RecentDecisionItem(
                         r.RequestId,
                         r.Employee?.FullName ?? "موظف",
@@ -268,12 +305,12 @@ namespace SmartHR_Platform.Controllers
             Employee? employeeEntity = null;
             if (!anonFlag)
             {
-                string originalEmployee = string.IsNullOrWhiteSpace(model.EmployeeName)
+                string targetEmployee = string.IsNullOrWhiteSpace(model.EmployeeName)
                     ? "عمر الخطيب"
                     : model.EmployeeName.Trim();
 
                 employeeEntity = await _dbContext.Employees
-                    .FirstOrDefaultAsync(e => e.FullName == originalEmployee || e.EmployeeCode == originalEmployee)
+                    .FirstOrDefaultAsync(e => e.FullName == targetEmployee || e.EmployeeCode == targetEmployee)
                     ?? await _dbContext.Employees.OrderBy(e => e.EmployeeId).FirstAsync();
             }
 
@@ -292,7 +329,7 @@ namespace SmartHR_Platform.Controllers
                 string uniqueFileName = $"{Guid.NewGuid()}_{safeFileName}";
                 string filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
-                using var stream = new FileStream(filePath, FileMode.Create);
+                await using var stream = new FileStream(filePath, FileMode.Create);
                 await attachmentFile.CopyToAsync(stream);
 
                 attachmentPath = "/uploads/" + uniqueFileName;
@@ -537,15 +574,9 @@ namespace SmartHR_Platform.Controllers
                 var item = new SupportTicketItem(ticketNo, cat, prio, description.Trim(), "مفتوحة", timeNow);
                 _supportTickets.Insert(0, item);
 
-                string performedBy = queryEmployeeName ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(performedBy))
-                {
-                    performedBy = identityName ?? string.Empty;
-                }
-                if (string.IsNullOrWhiteSpace(performedBy))
-                {
-                    performedBy = "مستخدم النظام";
-                }
+                string performedBy = !string.IsNullOrWhiteSpace(queryEmployeeName)
+                    ? queryEmployeeName.Trim()
+                    : (!string.IsNullOrWhiteSpace(identityName) ? identityName.Trim() : "مستخدم النظام");
 
                 _auditLogs.Insert(0, new AuditLogEntry
                 {
@@ -577,7 +608,7 @@ namespace SmartHR_Platform.Controllers
                 $"البلاغات السرية المسجلة: {anonymousReports}\n" +
                 $"الموظفون ذوو الخطورة المرتفعة (AI): {highRiskCount}\n";
 
-            return System.Text.Encoding.UTF8.GetBytes(reportContent);
+            return Encoding.UTF8.GetBytes(reportContent);
         }
     }
 
@@ -596,6 +627,23 @@ namespace SmartHR_Platform.Controllers
 
         private bool IsAjaxRequest() => Request.Headers["X-Requested-With"] == "XMLHttpRequest";
 
+        private (bool IsAuthenticated, string Role, string UserName) GetSessionUser()
+        {
+            var role = HttpContext.Session.GetString("SmartHR_Role");
+            var userName = HttpContext.Session.GetString("SmartHR_UserName");
+
+            if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(userName))
+                return (false, string.Empty, string.Empty);
+
+            return (true, role, userName);
+        }
+
+        private bool HasRole(params string[] allowedRoles)
+        {
+            var session = GetSessionUser();
+            return session.IsAuthenticated && allowedRoles.Contains(session.Role, StringComparer.OrdinalIgnoreCase);
+        }
+
         public IActionResult PublicHome()
         {
             return View();
@@ -604,6 +652,12 @@ namespace SmartHR_Platform.Controllers
         [HttpGet]
         public IActionResult Login()
         {
+            var session = GetSessionUser();
+            if (session.IsAuthenticated)
+            {
+                return RedirectToAction("Index");
+            }
+
             ViewBag.DemoAccounts = _authService.GetDemoAccounts();
             return View(new LoginViewModel());
         }
@@ -626,25 +680,29 @@ namespace SmartHR_Platform.Controllers
                 return View(model);
             }
 
+            HttpContext.Session.Clear();
             HttpContext.Session.SetString("SmartHR_Role", user.Role);
             HttpContext.Session.SetString("SmartHR_UserName", user.DisplayName);
             HttpContext.Session.SetString("SmartHR_Identifier", user.Identifier);
 
-            return RedirectToAction("Index", new { role = user.Role, employeeName = user.DisplayName });
+            return RedirectToAction("Index");
         }
 
         public IActionResult Logout()
         {
             HttpContext.Session.Clear();
-            return RedirectToAction("PublicHome");
+            return RedirectToAction("Login");
         }
 
-        public IActionResult Index(string? role = null, string? employeeName = null)
+        public IActionResult Index()
         {
-            role ??= HttpContext.Session.GetString("SmartHR_Role") ?? "Employee";
-            employeeName ??= HttpContext.Session.GetString("SmartHR_UserName") ?? "عمر الخطيب";
+            var session = GetSessionUser();
+            if (!session.IsAuthenticated)
+            {
+                return RedirectToAction("Login");
+            }
 
-            var data = _dashboardService.GetDashboardData(role, employeeName);
+            var data = _dashboardService.GetDashboardData(session.Role, session.UserName);
 
             ViewBag.CurrentRole = data.CurrentRole;
             ViewBag.CurrentEmployeeName = data.CurrentEmployeeName;
@@ -666,84 +724,125 @@ namespace SmartHR_Platform.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> SubmitRequest(EmployeeRequest model, IFormFile? attachmentFile, bool isAnonymous = false)
         {
-            await _dashboardService.SubmitRequestAsync(model, attachmentFile, isAnonymous, _env.WebRootPath);
+            var session = GetSessionUser();
+            if (!session.IsAuthenticated)
+                return RedirectToAction("Login");
 
-            string originalEmployee = string.IsNullOrWhiteSpace(model.EmployeeName) || isAnonymous
-                ? HttpContext.Session.GetString("SmartHR_UserName") ?? "عمر الخطيب"
-                : model.EmployeeName;
+            if (!HasRole("Employee", "Manager", "HR"))
+                return Forbid();
 
-            if (isAnonymous)
+            if (!isAnonymous)
             {
-                return RedirectToAction("Index", new { role = "HR" });
+                model.EmployeeName = session.UserName;
             }
 
-            return RedirectToAction("Index", new { role = "Employee", employeeName = originalEmployee });
+            await _dashboardService.SubmitRequestAsync(model, attachmentFile, isAnonymous, _env.WebRootPath);
+            return RedirectToAction("Index");
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult EditRequest(int id, string? details, DateTime? startDate, DateTime? endDate, string? exitTime, decimal? advanceAmount, decimal? currentSalary, decimal? requestedRaiseAmount)
         {
+            var session = GetSessionUser();
+            if (!session.IsAuthenticated)
+                return RedirectToAction("Login");
+
+            if (!HasRole("Employee"))
+                return Forbid();
+
             _dashboardService.EditRequest(id, details, startDate, endDate, exitTime, advanceAmount, currentSalary, requestedRaiseAmount);
-            var role = HttpContext.Session.GetString("SmartHR_Role") ?? "Employee";
-            return RedirectToAction("Index", new { role });
+            return RedirectToAction("Index");
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult CancelRequest(int id)
         {
+            var session = GetSessionUser();
+            if (!session.IsAuthenticated)
+                return RedirectToAction("Login");
+
+            if (!HasRole("Employee"))
+                return Forbid();
+
             _dashboardService.CancelRequest(id);
-            var role = HttpContext.Session.GetString("SmartHR_Role") ?? "Employee";
-            return RedirectToAction("Index", new { role });
+            return RedirectToAction("Index");
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult DecideRequest(int id, bool isApproved, string? managerNote)
         {
+            var session = GetSessionUser();
+            if (!session.IsAuthenticated)
+            {
+                return IsAjaxRequest()
+                    ? Json(new { success = false, message = "انتهت الجلسة، يرجى تسجيل الدخول." })
+                    : RedirectToAction("Login");
+            }
+
+            if (!HasRole("Manager", "HR"))
+            {
+                return IsAjaxRequest()
+                    ? Json(new { success = false, message = "غير مصرح لك باتخاذ قرار على الطلبات." })
+                    : Forbid();
+            }
+
             var result = _dashboardService.DecideRequest(id, isApproved, managerNote);
 
             if (!result.Success)
             {
                 return IsAjaxRequest()
                     ? Json(new { success = false, message = result.Message })
-                    : RedirectToAction("Index", new { role = "Manager" });
+                    : RedirectToAction("Index");
             }
 
             return IsAjaxRequest()
                 ? Json(result.Payload)
-                : RedirectToAction("Index", new { role = "Manager" });
+                : RedirectToAction("Index");
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult BulkApprove([FromBody] BulkApproveRequest? payload)
         {
+            var session = GetSessionUser();
+            if (!session.IsAuthenticated)
+                return Json(new { success = false, message = "انتهت الجلسة، يرجى تسجيل الدخول." });
+
+            if (!HasRole("Manager", "HR"))
+                return Json(new { success = false, message = "غير مصرح لك بالموافقة الجماعية." });
+
             var result = _dashboardService.BulkApprove(payload);
 
             if (!result.Success)
-            {
                 return Json(new { success = false, message = result.Message });
-            }
 
             return Json(result.Payload);
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult SubmitSupportTicket(string? category, string? priority, string? description)
         {
-            var sessionUser = HttpContext.Session.GetString("SmartHR_UserName");
+            var session = GetSessionUser();
+            if (!session.IsAuthenticated)
+                return Json(new { success = false, message = "انتهت الجلسة، يرجى تسجيل الدخول." });
+
             var result = _dashboardService.SubmitSupportTicket(
                 category,
                 priority,
                 description,
-                Request.Query["employeeName"].FirstOrDefault() ?? sessionUser,
+                session.UserName,
                 User.Identity?.Name
             );
 
             if (!result.Success)
-            {
                 return Json(new { success = false, message = result.Message });
-            }
 
             return Json(new { success = true, ticket = result.Ticket });
         }
@@ -751,6 +850,13 @@ namespace SmartHR_Platform.Controllers
         [HttpGet]
         public IActionResult ExportExecutiveReport()
         {
+            var session = GetSessionUser();
+            if (!session.IsAuthenticated)
+                return RedirectToAction("Login");
+
+            if (!HasRole("Manager", "HR", "Admin"))
+                return Forbid();
+
             var fileBytes = _dashboardService.BuildExecutiveReportBytes();
             return File(fileBytes, "text/plain; charset=utf-8", $"Executive_HR_Report_{DateTime.Now:yyyyMMdd}.txt");
         }

@@ -47,7 +47,6 @@
         _ => t.ToString()
     };
 
-    // دالة فحص تعارض الإجازات مع طلب إجازة آخر في نفس الفترة
     bool HasLeaveConflict(SmartHR_Platform.Models.EmployeeRequest candidate)
     {
         if (candidate.Type != SmartHR_Platform.Models.RequestType.AnnualLeave || !candidate.StartDate.HasValue)
@@ -111,8 +110,11 @@
     </style>
 </head>
 <body class="min-h-screen flex overflow-x-hidden">
+    <form id="antiForgeryTokenForm" class="hidden">
+        @Html.AntiForgeryToken()
+    </form>
 
-    <!-- القائمة الجانبية -->
+    <!-- القائمة الجانبية المعزولة حسب الدور -->
     <aside class="w-72 bg-white border-l border-slate-200 p-6 flex flex-col justify-between z-20 shrink-0">
         <div>
             <div class="flex items-center gap-3 mb-7 pb-5 border-b border-slate-200">
@@ -123,38 +125,35 @@
                 </div>
             </div>
 
-            <a href="/Dashboard/PublicHome" class="flex items-center justify-between px-4 py-2.5 mb-6 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition">
-                <span>الصفحة الرئيسية للزوار</span>
-                <span>↗</span>
-            </a>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5 space-y-2 text-xs">
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 font-semibold">المستخدم:</span>
+                    <span class="font-extrabold text-slate-900">@currentEmployeeName</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500 font-semibold">الدور المعتمد:</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-extrabold text-[11px]">@currentRole</span>
+                </div>
+            </div>
 
-            <p class="text-[11px] text-slate-400 mb-3 font-bold">بوابات النظام والصلاحيات (RBAC):</p>
-            <nav class="space-y-2">
-                <a href="/Dashboard/Index?role=Employee" class="flex items-center justify-between px-4 py-3 rounded-xl transition text-xs font-bold @(currentRole == "Employee" ? "bg-blue-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100")">
-                    <span>01. بوابة الموظف</span>
-                    <span class="text-[10px] opacity-80">Employee</span>
+            <div class="space-y-2">
+                <a href="/Dashboard/PublicHome" class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition">
+                    <span>الصفحة الرئيسية للزوار</span>
+                    <span>↗</span>
                 </a>
-                <a href="/Dashboard/Index?role=Manager" class="flex items-center justify-between px-4 py-3 rounded-xl transition text-xs font-bold @(currentRole == "Manager" ? "bg-blue-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100")">
-                    <span>02. لوحة المدير المباشر</span>
-                    <span class="text-[10px] opacity-80">Manager</span>
+                <a href="/Dashboard/Logout" class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-bold text-rose-700 transition">
+                    <span>تسجيل الخروج وتبديل الحساب</span>
+                    <span>↪</span>
                 </a>
-                <a href="/Dashboard/Index?role=HR" class="flex items-center justify-between px-4 py-3 rounded-xl transition text-xs font-bold @(currentRole == "HR" ? "bg-blue-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100")">
-                    <span>03. الموارد البشرية</span>
-                    <span class="text-[10px] opacity-80">HR</span>
-                </a>
-                <a href="/Dashboard/Index?role=Admin" class="flex items-center justify-between px-4 py-3 rounded-xl transition text-xs font-bold @(currentRole == "Admin" ? "bg-blue-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100")">
-                    <span>04. سجل التدقيق الأمني</span>
-                    <span class="text-[10px] opacity-80">Admin</span>
-                </a>
-            </nav>
+            </div>
         </div>
 
         <div class="bg-blue-50/80 border border-blue-100 p-4 rounded-xl text-xs space-y-1.5">
             <div class="flex items-center justify-between">
-                <span class="text-slate-600 font-semibold">عزل البيانات:</span>
-                <span class="text-emerald-700 font-extrabold">مفعل حسب الدور</span>
+                <span class="text-slate-600 font-semibold">عزل الصلاحيات:</span>
+                <span class="text-emerald-700 font-extrabold">مفعل ومقفل</span>
             </div>
-            <p class="text-slate-500 text-[11px] leading-relaxed">كل دور يرى فقط البيانات المخول له الاطلاع عليها.</p>
+            <p class="text-slate-500 text-[11px] leading-relaxed">يقتصر وصولك على اللوحة والصلاحيات المخصصة لدورك بعد تسجيل الدخول فقط.</p>
         </div>
     </aside>
 
@@ -170,15 +169,15 @@
             <div>
                 <h2 class="text-xl font-black text-slate-900">
                     @(currentRole == "Employee" ? $"بوابة الموظف ({currentEmployeeName}) — الخدمات الذاتية والطلبات" :
-                                        currentRole == "Manager" ? "لوحة المدير المباشر — مراجعة طلبات الفريق" :
-                                        currentRole == "HR" ? "إدارة الموارد البشرية — مؤشرات الشركة والتقارير" :
-                                        "مدير النظام — سجل التدقيق الأمني (Audit Trail)")
+                      currentRole == "Manager" ? "لوحة المدير المباشر — مراجعة طلبات الفريق" :
+                      currentRole == "HR" ? "إدارة الموارد البشرية — مؤشرات الشركة والتقارير" :
+                      "مدير النظام — سجل التدقيق الأمني (Audit Trail)")
                 </h2>
                 <p class="text-xs text-slate-500 mt-1">
                     @(currentRole == "Employee" ? "تقديم الإجازات، السلف، أذونات الخروج، ومتابعة مسار الطلبات وتقييم الأداء الشخصي." :
-                                        currentRole == "Manager" ? "متابعة طلبات الفريق، التحقق من تعارض الإجازات، والموافقة الفردية أو الجماعية." :
-                                        currentRole == "HR" ? "تحليلات استقرار الكفاءات، التقارير التنفيذية، والبلاغات السرية." :
-                                        "مراقبة حركات النظام والصلاحيات وسجل التدقيق.")
+                      currentRole == "Manager" ? "متابعة طلبات الفريق، التحقق من تعارض الإجازات، والموافقة الفردية أو الجماعية." :
+                      currentRole == "HR" ? "تحليلات استقرار الكفاءات، التقارير التنفيذية، والبلاغات السرية." :
+                      "مراقبة حركات النظام والصلاحيات وسجل التدقيق.")
                 </p>
             </div>
 
@@ -412,9 +411,10 @@
                 <div id="employeeFormCard" class="lg:col-span-5 panel p-6 rounded-2xl">
                     <h3 class="font-extrabold text-slate-900 text-base mb-4">تقديم طلب جديد</h3>
                     <form asp-action="SubmitRequest" method="post" enctype="multipart/form-data" class="space-y-4">
+                        @Html.AntiForgeryToken()
                         <div id="empNameField">
                             <label class="block text-xs text-slate-700 mb-1.5 font-bold">اسم الموظف</label>
-                            <input type="text" name="EmployeeName" value="@currentEmployeeName" required class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-slate-900 text-xs focus:border-blue-600 focus:bg-white outline-none" />
+                            <input type="text" name="EmployeeName" value="@currentEmployeeName" readonly class="w-full bg-slate-100 border border-slate-300 rounded-xl p-3 text-slate-700 text-xs outline-none cursor-not-allowed" />
                         </div>
 
                         <div>
@@ -607,6 +607,7 @@
                                         </button>
 
                                         <form asp-action="CancelRequest" method="post" onsubmit="return confirm('هل أنت متأكد من إلغاء هذا الطلب؟');">
+                                            @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@req.Id" />
                                             <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-bold text-rose-700 transition">
                                                 إلغاء الطلب ✕
@@ -653,8 +654,7 @@
 
                     <div class="bg-blue-50/70 border border-blue-200 p-3.5 rounded-xl mb-5 flex flex-wrap items-center justify-between gap-3">
                         <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
-                            <input type="checkbox" id="selectAllPending" onchange="toggleSelectAllPending(this)" class="w-4 h-4 rounded accent-blue-700" />
-                            <span>تحديد المعلّق (<span id="selectedBulkCount">0</span> محدد)</span>
+                            <input type="checkbox" id="selectAllPending" onchange="toggleSelectAllPending(document.getElementById('selectAllPending'))" class="w-4 h-4 rounded accent-blue-700" />
                         </label>
                         <div class="flex flex-wrap items-center gap-2">
                             <input type="text" id="bulkApprovalNote" placeholder="ملاحظة للموافقة الجماعية (اختياري)..." class="bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 outline-none" />
@@ -672,8 +672,8 @@
 
                             var empHistory = allHistoryRequests.Where(x => x.EmployeeName == req.EmployeeName).ToList();
                             int usedLeaveDays = empHistory
-                            .Where(x => x.Type == SmartHR_Platform.Models.RequestType.AnnualLeave && x.Status == SmartHR_Platform.Models.RequestStatus.Approved && x.StartDate.HasValue)
-                            .Sum(x => Math.Max(1, ((x.EndDate ?? x.StartDate)!.Value.Date - x.StartDate!.Value.Date).Days + 1));
+                                .Where(x => x.Type == SmartHR_Platform.Models.RequestType.AnnualLeave && x.Status == SmartHR_Platform.Models.RequestStatus.Approved && x.StartDate.HasValue)
+                                .Sum(x => Math.Max(1, ((x.EndDate ?? x.StartDate)!.Value.Date - x.StartDate!.Value.Date).Days + 1));
                             int remainingLeaveBalance = Math.Max(0, 21 - usedLeaveDays);
                             int empApprovedCount = empHistory.Count(x => x.Status == SmartHR_Platform.Models.RequestStatus.Approved);
                             int empRejectedCount = empHistory.Count(x => x.Status == SmartHR_Platform.Models.RequestStatus.Rejected);
@@ -882,6 +882,7 @@
                 <button type="button" onclick="closeEditModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
             </div>
             <form asp-action="EditRequest" method="post" class="space-y-3 text-xs">
+                @Html.AntiForgeryToken()
                 <input type="hidden" name="id" id="editReqId" />
                 <div class="grid grid-cols-2 gap-2">
                     <div>
@@ -955,7 +956,7 @@
         </div>
     </div>
 
-    <!-- الشريط الجانبي الثابت للأدوات الخمس -->
+    <!-- الشريط الجانبي الثابت للأدوات المساعدة -->
     <div class="fixed left-0 top-1/2 -translate-y-1/2 z-40 bg-white border border-slate-200 border-l-0 rounded-r-2xl shadow-lg p-1.5 flex flex-col gap-1.5">
         <button type="button" onclick="openUtilityTab('helpdesk')" title="الدعم الفني" class="w-10 h-10 rounded-xl hover:bg-blue-50 text-slate-700 hover:text-blue-700 flex flex-col items-center justify-center text-[10px] font-bold transition">
             <span class="text-sm leading-none">🎧</span>
@@ -974,10 +975,6 @@
             <span class="text-sm leading-none">📝</span>
             <span class="mt-0.5">ملاحظة</span>
         </button>
-        <button type="button" onclick="openUtilityTab('guide')" title="دليل الصلاحيات" class="w-10 h-10 rounded-xl hover:bg-blue-50 text-slate-700 hover:text-blue-700 flex flex-col items-center justify-center text-[10px] font-bold transition">
-            <span class="text-sm leading-none">🛡️</span>
-            <span class="mt-0.5">أدوار</span>
-        </button>
     </div>
 
     <!-- لوحة الأدوات الجانبية المنزلقة -->
@@ -993,12 +990,11 @@
             <button type="button" onclick="closeUtilityDrawer()" class="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-600 font-bold text-sm">✕</button>
         </div>
 
-        <div class="grid grid-cols-5 gap-1 p-2 border-b border-slate-100 bg-white text-[10px] font-bold">
+        <div class="grid grid-cols-4 gap-1 p-2 border-b border-slate-100 bg-white text-[10px] font-bold">
             <button type="button" onclick="switchUtilityTab('helpdesk')" id="utab-btn-helpdesk" class="utab-btn py-2 rounded-lg bg-blue-700 text-white">الدعم الفني</button>
             <button type="button" onclick="switchUtilityTab('assistant')" id="utab-btn-assistant" class="utab-btn py-2 rounded-lg bg-slate-100 text-slate-700">المساعد</button>
             <button type="button" onclick="switchUtilityTab('alerts')" id="utab-btn-alerts" class="utab-btn py-2 rounded-lg bg-slate-100 text-slate-700">التنبيهات</button>
             <button type="button" onclick="switchUtilityTab('notes')" id="utab-btn-notes" class="utab-btn py-2 rounded-lg bg-slate-100 text-slate-700">ملاحظاتي</button>
-            <button type="button" onclick="switchUtilityTab('guide')" id="utab-btn-guide" class="utab-btn py-2 rounded-lg bg-slate-100 text-slate-700">الصلاحيات</button>
         </div>
 
         <div class="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
@@ -1089,7 +1085,7 @@
                 </div>
 
                 <div class="flex gap-1.5">
-                    <input type="text" id="assistantInput" onkeydown="if(event.key==='Enter') askSmartAssistant()" placeholder="اكتب سؤالك هنا..." class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs outline-none focus:border-blue-600 focus:bg-white" />
+                    <input type="text" id="assistantInput" onkeydown="handleAssistantKeydown(event)" placeholder="اكتب سؤالك هنا..." class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs outline-none focus:border-blue-600 focus:bg-white" />
                     <button type="button" onclick="askSmartAssistant()" class="primary-btn px-3.5 py-2 rounded-xl text-xs font-bold">إرسال</button>
                 </div>
 
@@ -1120,26 +1116,24 @@
                             <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">تنبيه أمني</span>
                             <span class="text-[10px] text-slate-400">منذ 10 دقائق</span>
                         </div>
-                        <p class="font-bold text-slate-900 text-[11px]">التحقق من عزل البلاغات السرية وفصل الصلاحيات</p>
-                        <a href="/Dashboard/Index?role=Admin" class="inline-block text-[11px] text-blue-700 font-bold hover:underline">الانتقال إلى سجل التدقيق ←</a>
+                        <p class="font-bold text-slate-900 text-[11px]">تم تفعيل عزل الأدوار والجلسات الآمنة حسب الصلاحية</p>
+                        <a href="/Dashboard/Index" class="inline-block text-[11px] text-blue-700 font-bold hover:underline">العودة إلى لوحتي ←</a>
                     </div>
 
                     <div class="calert-item bg-blue-50/60 border border-blue-200 rounded-xl p-3 space-y-1" data-unread="true" data-security="false">
                         <div class="flex justify-between items-center">
-                            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">طلبات معلقة</span>
+                            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">حالة الجلسة</span>
                             <span class="text-[10px] text-slate-400">منذ 35 دقيقة</span>
                         </div>
-                        <p class="font-bold text-slate-900 text-[11px]">يوجد طلبات بانتظار المراجعة أو الموافقة الجماعية</p>
-                        <a href="/Dashboard/Index?role=Manager" class="inline-block text-[11px] text-blue-700 font-bold hover:underline">فتح لوحة المدير المباشر ←</a>
+                        <p class="font-bold text-slate-900 text-[11px]">الدور الفعال حالياً هو (@currentRole) ولا يمكن تجاوزه عبر الرابط</p>
                     </div>
 
                     <div class="calert-item bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1" data-unread="false" data-security="false" data-old="true">
                         <div class="flex justify-between items-center">
-                            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">تقرير HR</span>
+                            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">تحديث النظام</span>
                             <span class="text-[10px] text-slate-400">منذ يومين</span>
                         </div>
-                        <p class="text-slate-700 text-[11px]">جاهزية التقرير التنفيذي الشهري لاستقرار الكفاءات</p>
-                        <a href="/Dashboard/Index?role=HR" class="inline-block text-[11px] text-blue-700 font-bold hover:underline">الانتقال إلى الموارد البشرية ←</a>
+                        <p class="text-slate-700 text-[11px]">تم ربط النظام بقاعدة البيانات HR_SmartAnalyticsDB</p>
                     </div>
                 </div>
             </div>
@@ -1158,108 +1152,91 @@
                 <div id="savedNotesList" class="space-y-2"></div>
             </div>
 
-            <!-- 5. دليل البوابات والصلاحيات السريع -->
-            <div id="utab-guide" class="utab-panel hidden space-y-2.5">
-                <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-[11px] text-amber-900 font-semibold">
-                    ⚠️ تنبيه: الانتقال بين البوابات يغيّر مستوى الصلاحيات والبيانات المعروضة حسب الدور.
-                </div>
-
-                <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-1">
-                    <div class="flex justify-between items-center">
-                        <span class="font-extrabold text-slate-900">01. بوابة الموظف (Employee)</span>
-                        <a href="/Dashboard/Index?role=Employee" onclick="return confirmRoleSwitch('Employee')" class="text-blue-700 font-bold hover:underline">دخول ←</a>
-                    </div>
-                    <p class="text-[11px] text-slate-600">تقديم الإجازات، السلف، أذونات الخروج، وزيادة الراتب، ومتابعة طلباته والـ Timeline وتقييمه الشخصي فقط.</p>
-                </div>
-
-                <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-1">
-                    <div class="flex justify-between items-center">
-                        <span class="font-extrabold text-slate-900">02. لوحة المدير المباشر (Manager)</span>
-                        <a href="/Dashboard/Index?role=Manager" onclick="return confirmRoleSwitch('Manager')" class="text-blue-700 font-bold hover:underline">دخول ←</a>
-                    </div>
-                    <p class="text-[11px] text-slate-600">مراجعة طلبات الفريق، الموافقة الفردية أو الجماعية، تنبيه تعارض الإجازات، وسجل القرارات (دون رؤية البلاغات السرية).</p>
-                </div>
-
-                <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-1">
-                    <div class="flex justify-between items-center">
-                        <span class="font-extrabold text-slate-900">03. الموارد البشرية (HR)</span>
-                        <a href="/Dashboard/Index?role=HR" onclick="return confirmRoleSwitch('HR')" class="text-blue-700 font-bold hover:underline">دخول ←</a>
-                    </div>
-                    <p class="text-[11px] text-slate-600">الاطلاع على مؤشرات الأقسام، تصدير التقرير التنفيذي، وإدارة صندوق البلاغات السرية المجهولة.</p>
-                </div>
-
-                <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-1">
-                    <div class="flex justify-between items-center">
-                        <span class="font-extrabold text-slate-900">04. سجل التدقيق الأمني (Admin)</span>
-                        <a href="/Dashboard/Index?role=Admin" onclick="return confirmRoleSwitch('Admin')" class="text-blue-700 font-bold hover:underline">دخول ←</a>
-                    </div>
-                    <p class="text-[11px] text-slate-600">مراقبة سجل حركات النظام والصلاحيات (`Audit Trail`) وتدقيق العمليات.</p>
-                </div>
-            </div>
-
         </div>
     </aside>
 
-    <script>
-        let currentStatusFilter = 'All';
+    <script lang="ts">
+        interface UpdatedRequestItem {
+            id: number;
+            employeeName: string;
+            note: string;
+            timeText: string;
+        }
 
-        function showLiveToast(message, isError = false) {
+        interface QuickNoteItem {
+            id: number;
+            text: string;
+            pinned: boolean;
+            date: string;
+        }
+
+        let currentStatusFilter: string = 'All';
+        const activeRoleForUtility: string = '@currentRole';
+        let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+        function getAntiForgeryToken(): string {
+            const el = document.querySelector('#antiForgeryTokenForm input[name="__RequestVerificationToken"]');
+            return el instanceof HTMLInputElement ? el.value : '';
+        }
+
+        function showLiveToast(message: string, isError: boolean = false): void {
             const toast = document.getElementById('liveToast');
             const icon = document.getElementById('liveToastIcon');
             const text = document.getElementById('liveToastText');
-            if (!toast) return;
+            if (!toast || !icon || !text) return;
 
             text.innerText = message;
             icon.innerText = isError ? '!' : '✓';
             icon.className = 'w-6 h-6 rounded-full text-white flex items-center justify-center font-black ' + (isError ? 'bg-rose-600' : 'bg-emerald-500');
             toast.classList.remove('hidden');
 
-            clearTimeout(window.__toastTimer);
-            window.__toastTimer = setTimeout(() => {
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
                 toast.classList.add('hidden');
             }, 3500);
         }
 
-        function syncCounters(pending, approved, rejected) {
-            document.querySelectorAll('.pending-counter-val').forEach(el => {
-                el.innerText = pending;
+        function syncCounters(pending: number, approved: number, rejected: number): void {
+            document.querySelectorAll('.pending-counter-val').forEach((el) => {
+                if (el instanceof HTMLElement) el.innerText = String(pending);
             });
             const bellBadge = document.getElementById('bellBadge');
             if (bellBadge) {
-                if (pending > 0) bellBadge.classList.remove('hidden');
+                if (Number(pending) > 0) bellBadge.classList.remove('hidden');
                 else bellBadge.classList.add('hidden');
             }
             const statApproved = document.getElementById('statApproved');
-            if (statApproved) statApproved.innerText = approved;
+            if (statApproved) statApproved.innerText = String(approved);
 
             const statRejected = document.getElementById('statRejected');
-            if (statRejected) statRejected.innerText = rejected;
+            if (statRejected) statRejected.innerText = String(rejected);
 
             const statRejectedCard = document.getElementById('statRejectedCard');
-            if (statRejectedCard) statRejectedCard.innerText = rejected;
+            if (statRejectedCard) statRejectedCard.innerText = String(rejected);
         }
 
-        function prependRecentDecision(reqId, empName, decisionLabel, note, timeText) {
+        function prependRecentDecision(reqId: number, empName: string, decisionLabel: string, note: string, timeText: string): void {
             const list = document.getElementById('recentDecisionsList');
             if (!list) return;
 
-            const isRej = decisionLabel.includes('مرفوض');
+            const isRej = String(decisionLabel).includes('مرفوض');
             const badgeClass = isRej ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800';
 
             const html = `
-                <div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1">
-                    <div class="flex justify-between items-center">
-                        <span class="font-extrabold text-slate-900">#${reqId} — ${empName}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${decisionLabel}</span>
-                    </div>
-                    <p class="text-slate-600 text-[11px]">${note}</p>
-                    <p class="text-[10px] text-slate-400 text-left">${timeText}</p>
-                </div>`;
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1">
+                            <div class="flex justify-between items-center">
+                                <span class="font-extrabold text-slate-900">#${reqId} — ${empName}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${decisionLabel}</span>
+                            </div>
+                            <p class="text-slate-600 text-[11px]">${note}</p>
+                            <p class="text-[10px] text-slate-400 text-left">${timeText}</p>
+                        </div>`;
             list.insertAdjacentHTML('afterbegin', html);
         }
 
-        async function submitManagerDecision(id, isApproved) {
-            const noteInput = document.getElementById('note-input-' + id);
+        async function submitManagerDecision(id: number, isApproved: boolean): Promise<void> {
+            const noteEl = document.getElementById('note-input-' + id);
+            const noteInput = noteEl instanceof HTMLInputElement ? noteEl : null;
             const errorEl = document.getElementById('note-error-' + id);
             const noteVal = noteInput ? noteInput.value.trim() : '';
 
@@ -1276,15 +1253,17 @@
             if (noteInput) noteInput.classList.remove('border-rose-500');
 
             const formData = new URLSearchParams();
-            formData.append('id', id);
-            formData.append('isApproved', isApproved);
+            formData.append('id', String(id));
+            formData.append('isApproved', String(isApproved));
             formData.append('managerNote', noteVal);
+            formData.append('__RequestVerificationToken', getAntiForgeryToken());
 
             const res = await fetch('/Dashboard/DecideRequest', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-                    'X-Requested-With': 'XMLHttpRequest'
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'RequestVerificationToken': getAntiForgeryToken()
                 },
                 body: formData.toString()
             });
@@ -1308,7 +1287,7 @@
             }
 
             const badge = document.getElementById('req-status-badge-' + id);
-            if (badge) {
+            if (badge instanceof HTMLElement) {
                 badge.innerText = data.status;
                 badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold ' +
                     (isApproved ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800');
@@ -1317,10 +1296,10 @@
             const actionBox = document.getElementById('req-action-box-' + id);
             if (actionBox) {
                 actionBox.innerHTML = `
-                    <div class="text-xs space-y-1">
-                        <p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${data.status}</p>
-                        <p class="text-slate-600">${data.note}</p>
-                    </div>`;
+                            <div class="text-xs space-y-1">
+                                <p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${data.status}</p>
+                                <p class="text-slate-600">${data.note}</p>
+                            </div>`;
             }
 
             const notifItem = document.getElementById('notif-item-' + id);
@@ -1331,33 +1310,41 @@
             showLiveToast(`تم تسجيل قرار (${data.decisionLabel}) للطلب #${id} فوراً.`);
         }
 
-        function toggleSelectAllPending(masterCb) {
-            document.querySelectorAll('.request-item').forEach(card => {
-                if (card.style.display === 'none') return;
+        function toggleSelectAllPending(masterCb: EventTarget | null): void {
+            const isChecked = masterCb instanceof HTMLInputElement ? masterCb.checked : false;
+            document.querySelectorAll('.request-item').forEach((card) => {
+                if (!(card instanceof HTMLElement) || card.style.display === 'none') return;
                 const cb = card.querySelector('.bulk-checkbox');
-                if (cb) cb.checked = masterCb.checked;
+                if (cb instanceof HTMLInputElement) cb.checked = isChecked;
             });
             updateBulkCount();
         }
 
-        function updateBulkCount() {
+        function updateBulkCount(): void {
             const count = document.querySelectorAll('.bulk-checkbox:checked').length;
             const el = document.getElementById('selectedBulkCount');
-            if (el) el.innerText = count;
+            if (el instanceof HTMLElement) el.innerText = String(count);
         }
 
-        async function executeBulkApprove() {
+        async function executeBulkApprove(): Promise<void> {
             const checkedBoxes = Array.from(document.querySelectorAll('.bulk-checkbox:checked'));
-            const ids = checkedBoxes.map(cb => parseInt(cb.value, 10));
+            const ids = checkedBoxes
+                .map((cb) => (cb instanceof HTMLInputElement ? parseInt(cb.value, 10) : NaN))
+                .filter((n) => !Number.isNaN(n));
+
             if (ids.length === 0) {
                 showLiveToast('يرجى تحديد طلب واحد أو أكثر للموافقة الجماعية.', true);
                 return;
             }
 
-            const note = document.getElementById('bulkApprovalNote')?.value || '';
+            const noteEl = document.getElementById('bulkApprovalNote');
+            const note = noteEl instanceof HTMLInputElement ? noteEl.value : '';
             const res = await fetch('/Dashboard/BulkApprove', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'RequestVerificationToken': getAntiForgeryToken()
+                },
                 body: JSON.stringify({ ids, note })
             });
 
@@ -1369,7 +1356,8 @@
 
             syncCounters(data.pendingCount, data.approvedCount, data.rejectedCount);
 
-            data.updated.forEach(item => {
+            const updatedItems: UpdatedRequestItem[] = Array.isArray(data.updated) ? data.updated : [];
+            updatedItems.forEach((item) => {
                 prependRecentDecision(item.id, item.employeeName, 'مقبول (جماعي)', item.note, item.timeText);
 
                 const card = document.getElementById('req-card-' + item.id);
@@ -1382,7 +1370,7 @@
                 }
 
                 const badge = document.getElementById('req-status-badge-' + item.id);
-                if (badge) {
+                if (badge instanceof HTMLElement) {
                     badge.innerText = 'Approved';
                     badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800';
                 }
@@ -1390,10 +1378,10 @@
                 const actionBox = document.getElementById('req-action-box-' + item.id);
                 if (actionBox) {
                     actionBox.innerHTML = `
-                        <div class="text-xs space-y-1">
-                            <p class="font-bold text-emerald-700">الحالة: Approved</p>
-                            <p class="text-slate-600">${item.note}</p>
-                        </div>`;
+                                <div class="text-xs space-y-1">
+                                    <p class="font-bold text-emerald-700">الحالة: Approved</p>
+                                    <p class="text-slate-600">${item.note}</p>
+                                </div>`;
                 }
 
                 const notifItem = document.getElementById('notif-item-' + item.id);
@@ -1401,22 +1389,24 @@
             });
 
             const masterCb = document.getElementById('selectAllPending');
-            if (masterCb) masterCb.checked = false;
+            if (masterCb instanceof HTMLInputElement) masterCb.checked = false;
             updateBulkCount();
             applyRequestFilters();
             showLiveToast(`تمت الموافقة الجماعية على ${data.count} طلبات بنجاح.`);
         }
 
-        function toggleNotifications() {
+        function toggleNotifications(): void {
             const box = document.getElementById('notifDropdown');
             if (box) box.classList.toggle('hidden');
         }
 
-        function handleRequestTypeChange() {
+        function handleRequestTypeChange(): void {
             const selectEl = document.getElementById('requestTypeSelect');
-            if (!selectEl) return;
+            if (!(selectEl instanceof HTMLSelectElement)) return;
             const val = selectEl.value;
-            const anonInput = document.getElementById('isAnonymousInput');
+
+            const anonEl = document.getElementById('isAnonymousInput');
+            const anonInput = anonEl instanceof HTMLInputElement ? anonEl : null;
             const nameField = document.getElementById('empNameField');
             const dateRangeFields = document.getElementById('dateRangeFields');
             const endDateWrapper = document.getElementById('endDateWrapper');
@@ -1432,10 +1422,10 @@
 
             if (val === 'AnonymousWhistleblowing') {
                 if (anonInput) anonInput.value = 'true';
-                if (nameField) nameField.style.display = 'none';
+                if (nameField instanceof HTMLElement) nameField.style.display = 'none';
             } else {
                 if (anonInput) anonInput.value = 'false';
-                if (nameField) nameField.style.display = 'block';
+                if (nameField instanceof HTMLElement) nameField.style.display = 'block';
             }
 
             if (val === 'AnnualLeave') {
@@ -1452,47 +1442,60 @@
             }
         }
 
-        function updateSalaryCounter() {
-            const cur = parseFloat(document.getElementById('currentSalaryInput')?.value) || 0;
-            const raise = parseFloat(document.getElementById('raiseAmountInput')?.value) || 0;
+        function updateSalaryCounter(): void {
+            const curEl = document.getElementById('currentSalaryInput');
+            const raiseEl = document.getElementById('raiseAmountInput');
+            const cur = curEl instanceof HTMLInputElement ? (parseFloat(curEl.value) || 0) : 0;
+            const raise = raiseEl instanceof HTMLInputElement ? (parseFloat(raiseEl.value) || 0) : 0;
             const newSal = cur + raise;
-            const pct = cur > 0 ? ((raise / cur) * 100).toFixed(1) : 0;
+            const pct = cur > 0 ? ((raise / cur) * 100).toFixed(1) : '0';
 
-            if (document.getElementById('counterNewSalary')) {
-                document.getElementById('counterNewSalary').innerText = newSal.toFixed(2);
-                document.getElementById('counterRaiseDiff').innerText = '+' + raise.toFixed(2);
-                document.getElementById('counterRaisePercent').innerText = pct + '%';
+            const newSalEl = document.getElementById('counterNewSalary');
+            const diffEl = document.getElementById('counterRaiseDiff');
+            const pctEl = document.getElementById('counterRaisePercent');
+
+            if (newSalEl instanceof HTMLElement && diffEl instanceof HTMLElement && pctEl instanceof HTMLElement) {
+                newSalEl.innerText = newSal.toFixed(2);
+                diffEl.innerText = '+' + raise.toFixed(2);
+                pctEl.innerText = pct + '%';
             }
         }
 
-        function activateWhistleblower() {
+        function activateWhistleblower(): void {
             const select = document.getElementById('requestTypeSelect');
-            if (select) {
+            if (select instanceof HTMLSelectElement) {
                 select.value = 'AnonymousWhistleblowing';
                 handleRequestTypeChange();
                 document.getElementById('employeeFormCard')?.scrollIntoView({ behavior: 'smooth' });
             }
         }
 
-        function openEditModal(id, details, startDate, endDate, exitTime, advanceAmount, curSalary, raiseAmount) {
-            document.getElementById('editReqId').value = id;
-            document.getElementById('editDetails').value = details;
-            document.getElementById('editStartDate').value = startDate;
-            document.getElementById('editEndDate').value = endDate;
-            document.getElementById('editExitTime').value = exitTime;
-            document.getElementById('editAdvanceAmount').value = advanceAmount;
-            document.getElementById('editCurrentSalary').value = curSalary;
-            document.getElementById('editRaiseAmount').value = raiseAmount;
-            document.getElementById('editModal').classList.remove('hidden');
+        function setInputValue(id: string, val: string): void {
+            const el = document.getElementById(id);
+            if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+                el.value = val ?? '';
+            }
         }
 
-        function closeEditModal() {
-            document.getElementById('editModal').classList.add('hidden');
+        function openEditModal(id: number, details: string, startDate: string, endDate: string, exitTime: string, advanceAmount: string, curSalary: string, raiseAmount: string): void {
+            setInputValue('editReqId', String(id));
+            setInputValue('editDetails', details);
+            setInputValue('editStartDate', startDate);
+            setInputValue('editEndDate', endDate);
+            setInputValue('editExitTime', exitTime);
+            setInputValue('editAdvanceAmount', advanceAmount);
+            setInputValue('editCurrentSalary', curSalary);
+            setInputValue('editRaiseAmount', raiseAmount);
+            document.getElementById('editModal')?.classList.remove('hidden');
         }
 
-        function filterRequests(status) {
+        function closeEditModal(): void {
+            document.getElementById('editModal')?.classList.add('hidden');
+        }
+
+        function filterRequests(status: string): void {
             currentStatusFilter = status;
-            document.querySelectorAll('.filter-btn').forEach(btn => {
+            document.querySelectorAll('.filter-btn').forEach((btn) => {
                 if (btn.getAttribute('data-status') === status) {
                     btn.classList.remove('bg-slate-100', 'text-slate-700');
                     btn.classList.add('bg-blue-700', 'text-white');
@@ -1504,13 +1507,14 @@
             applyRequestFilters();
         }
 
-        function applyRequestFilters() {
-            const searchInput = document.getElementById('requestSearchInput');
-            const typeSelect = document.getElementById('typeFilterSelect');
-            const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
-            const selectedType = typeSelect ? typeSelect.value : 'All';
+        function applyRequestFilters(): void {
+            const searchEl = document.getElementById('requestSearchInput');
+            const typeEl = document.getElementById('typeFilterSelect');
+            const query = searchEl instanceof HTMLInputElement ? searchEl.value.toLowerCase().trim() : '';
+            const selectedType = typeEl instanceof HTMLSelectElement ? typeEl.value : 'All';
 
-            document.querySelectorAll('.request-item').forEach(item => {
+            document.querySelectorAll('.request-item').forEach((item) => {
+                if (!(item instanceof HTMLElement)) return;
                 const itemStatus = item.getAttribute('data-status');
                 const itemType = item.getAttribute('data-type');
                 const itemSearch = (item.getAttribute('data-search') || '').toLowerCase();
@@ -1523,49 +1527,54 @@
             });
         }
 
-        function filterAuditLogs() {
+        function filterAuditLogs(): void {
             const input = document.getElementById('auditSearchInput');
-            const query = input ? input.value.toLowerCase().trim() : '';
-            document.querySelectorAll('.audit-row').forEach(row => {
+            const query = input instanceof HTMLInputElement ? input.value.toLowerCase().trim() : '';
+            document.querySelectorAll('.audit-row').forEach((row) => {
+                if (!(row instanceof HTMLElement)) return;
                 const text = (row.getAttribute('data-search') || '').toLowerCase();
                 row.style.display = (!query || text.includes(query)) ? '' : 'none';
             });
         }
 
-        function openInspectModal(id, emp, dept, type, status, details, note, date) {
-            document.getElementById('modalTitle').innerText = 'معاينة الطلب #' + id;
-            document.getElementById('modalEmp').innerText = emp;
-            document.getElementById('modalDept').innerText = dept;
-            document.getElementById('modalType').innerText = type;
-            document.getElementById('modalStatus').innerText = status;
-            document.getElementById('modalDetails').innerText = details;
-            document.getElementById('modalNote').innerText = note;
-            document.getElementById('modalDate').innerText = 'تاريخ الإنشاء: ' + date;
-            document.getElementById('inspectModal').classList.remove('hidden');
+        function setElementText(id: string, val: string): void {
+            const el = document.getElementById(id);
+            if (el instanceof HTMLElement) el.innerText = String(val ?? '');
         }
 
-        function closeInspectModal() {
-            document.getElementById('inspectModal').classList.add('hidden');
+        function openInspectModal(id: number, emp: string, dept: string, type: string, status: string, details: string, note: string, date: string): void {
+            setElementText('modalTitle', 'معاينة الطلب #' + id);
+            setElementText('modalEmp', emp);
+            setElementText('modalDept', dept);
+            setElementText('modalType', type);
+            setElementText('modalStatus', status);
+            setElementText('modalDetails', details);
+            setElementText('modalNote', note);
+            setElementText('modalDate', 'تاريخ الإنشاء: ' + date);
+            document.getElementById('inspectModal')?.classList.remove('hidden');
         }
 
-        let lastAssistantQuestion = '';
-        let lastAssistantReply = '';
-        const activeRoleForUtility = '@currentRole';
+        function closeInspectModal(): void {
+            document.getElementById('inspectModal')?.classList.add('hidden');
+        }
 
-        function openUtilityTab(tabName) {
-            document.getElementById('utilityDrawer').classList.remove('hidden');
+        let lastAssistantQuestion: string = '';
+        let lastAssistantReply: string = '';
+
+        function openUtilityTab(tabName: string): void {
+            document.getElementById('utilityDrawer')?.classList.remove('hidden');
             switchUtilityTab(tabName);
         }
 
-        function closeUtilityDrawer() {
-            document.getElementById('utilityDrawer').classList.add('hidden');
+        function closeUtilityDrawer(): void {
+            document.getElementById('utilityDrawer')?.classList.add('hidden');
         }
 
-        function switchUtilityTab(tabName) {
-            document.querySelectorAll('.utab-panel').forEach(p => p.classList.add('hidden'));
+        function switchUtilityTab(tabName: string): void {
+            document.querySelectorAll('.utab-panel').forEach((p) => p.classList.add('hidden'));
             document.getElementById('utab-' + tabName)?.classList.remove('hidden');
 
-            document.querySelectorAll('.utab-btn').forEach(btn => {
+            document.querySelectorAll('.utab-btn').forEach((btn) => {
                 btn.classList.remove('bg-blue-700', 'text-white');
                 btn.classList.add('bg-slate-100', 'text-slate-700');
             });
@@ -1577,10 +1586,15 @@
             if (tabName === 'notes') renderQuickNotes();
         }
 
-        async function createHelpdeskTicket(overrideCat, overridePrio, overrideDesc) {
-            const category = overrideCat || document.getElementById('ticketCategory').value;
-            const priority = overridePrio || document.getElementById('ticketPriority').value;
-            const description = (overrideDesc || document.getElementById('ticketDescription').value || '').trim();
+        async function createHelpdeskTicket(overrideCat?: string, overridePrio?: string, overrideDesc?: string): Promise<void> {
+            const catEl = document.getElementById('ticketCategory');
+            const prioEl = document.getElementById('ticketPriority');
+            const descEl = document.getElementById('ticketDescription');
+
+            const category = overrideCat || (catEl instanceof HTMLSelectElement ? catEl.value : 'عطل فني');
+            const priority = overridePrio || (prioEl instanceof HTMLSelectElement ? prioEl.value : 'متوسطة');
+            const rawDesc = overrideDesc || (descEl instanceof HTMLTextAreaElement ? descEl.value : '');
+            const description = String(rawDesc || '').trim();
 
             if (!description) {
                 showLiveToast('يرجى كتابة وصف المشكلة أولاً.', true);
@@ -1591,10 +1605,14 @@
             body.append('category', category);
             body.append('priority', priority);
             body.append('description', description);
+            body.append('__RequestVerificationToken', getAntiForgeryToken());
 
             const res = await fetch('/Dashboard/SubmitSupportTicket', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                    'RequestVerificationToken': getAntiForgeryToken()
+                },
                 body: body.toString()
             });
             const data = await res.json();
@@ -1605,34 +1623,41 @@
 
             const t = data.ticket;
             const list = document.getElementById('ticketsListContainer');
-            list.insertAdjacentHTML('afterbegin', `
-                <div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1">
-                    <div class="flex items-center justify-between">
-                        <span class="font-extrabold text-blue-700">${t.ticketNo} — ${t.category}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${t.status}</span>
-                    </div>
-                    <p class="text-slate-700 text-[11px]">${t.summary}</p>
-                    <div class="flex justify-between text-[10px] text-slate-400">
-                        <span>الأولوية: ${t.priority}</span>
-                        <span>${t.createdAtText}</span>
-                    </div>
-                </div>`);
+            list?.insertAdjacentHTML('afterbegin', `
+                        <div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1">
+                            <div class="flex items-center justify-between">
+                                <span class="font-extrabold text-blue-700">${t.ticketNo} — ${t.category}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${t.status}</span>
+                            </div>
+                            <p class="text-slate-700 text-[11px]">${t.summary}</p>
+                            <div class="flex justify-between text-[10px] text-slate-400">
+                                <span>الأولوية: ${t.priority}</span>
+                                <span>${t.createdAtText}</span>
+                            </div>
+                        </div>`);
 
-            if (!overrideDesc) document.getElementById('ticketDescription').value = '';
+            if (!overrideDesc && descEl instanceof HTMLTextAreaElement) descEl.value = '';
             showLiveToast(`تم فتح التذكرة ${t.ticketNo} بنجاح.`);
         }
 
-        function askSmartAssistant(presetPrompt) {
+        function handleAssistantKeydown(event?: Event): void {
+            if (event && 'key' in event && (event as KeyboardEvent).key === 'Enter') {
+                askSmartAssistant();
+            }
+        }
+
+        function askSmartAssistant(presetPrompt?: string): void {
             const input = document.getElementById('assistantInput');
-            const prompt = (presetPrompt || input.value || '').trim();
+            const rawVal = presetPrompt || (input instanceof HTMLInputElement ? input.value : '');
+            const prompt = String(rawVal || '').trim();
             if (!prompt) return;
 
             lastAssistantQuestion = prompt;
-            if (!presetPrompt) input.value = '';
+            if (!presetPrompt && input instanceof HTMLInputElement) input.value = '';
 
             const chatBox = document.getElementById('assistantChatBox');
-            chatBox.insertAdjacentHTML('beforeend', `
-                <div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${prompt}</div>`);
+            chatBox?.insertAdjacentHTML('beforeend', `
+                        <div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${prompt}</div>`);
 
             let reply = '';
             if (prompt.includes('الأمنية') || prompt.includes('التدقيق')) {
@@ -1646,12 +1671,12 @@
             }
 
             lastAssistantReply = reply;
-            chatBox.insertAdjacentHTML('beforeend', `
-                <div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6 leading-relaxed">${reply}</div>`);
-            chatBox.scrollTop = chatBox.scrollHeight;
+            chatBox?.insertAdjacentHTML('beforeend', `
+                        <div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6 leading-relaxed">${reply}</div>`);
+            if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
         }
 
-        function copyLastAssistantReply() {
+        function copyLastAssistantReply(): void {
             if (!lastAssistantReply) {
                 showLiveToast('لا يوجد رد لنسخه بعد.', true);
                 return;
@@ -1660,7 +1685,7 @@
             showLiveToast('تم نسخ آخر رد من المساعد الذكي.');
         }
 
-        function escalateAssistantToTicket() {
+        function escalateAssistantToTicket(): void {
             const desc = lastAssistantQuestion
                 ? `استفسار محوّل من المساعد الذكي: ${lastAssistantQuestion}`
                 : 'طلب متابعة بشرية محوّل من المساعد الذكي.';
@@ -1668,8 +1693,8 @@
             createHelpdeskTicket('نظام الموارد البشرية', 'متوسطة', desc);
         }
 
-        function filterCenterAlerts(mode) {
-            document.querySelectorAll('.calert-tab').forEach(btn => {
+        function filterCenterAlerts(mode: string): void {
+            document.querySelectorAll('.calert-tab').forEach((btn) => {
                 if (btn.getAttribute('data-filter') === mode) {
                     btn.classList.remove('bg-slate-100', 'text-slate-700');
                     btn.classList.add('bg-blue-700', 'text-white');
@@ -1679,7 +1704,8 @@
                 }
             });
 
-            document.querySelectorAll('.calert-item').forEach(item => {
+            document.querySelectorAll('.calert-item').forEach((item) => {
+                if (!(item instanceof HTMLElement)) return;
                 const isUnread = item.getAttribute('data-unread') === 'true';
                 const isSec = item.getAttribute('data-security') === 'true';
                 const show = (mode === 'all') || (mode === 'unread' && isUnread) || (mode === 'security' && isSec);
@@ -1687,8 +1713,8 @@
             });
         }
 
-        function markAllCenterAlertsRead() {
-            document.querySelectorAll('.calert-item').forEach(item => {
+        function markAllCenterAlertsRead(): void {
+            document.querySelectorAll('.calert-item').forEach((item) => {
                 item.setAttribute('data-unread', 'false');
                 item.classList.remove('bg-blue-50/60', 'border-blue-200');
                 item.classList.add('bg-slate-50', 'border-slate-200');
@@ -1698,33 +1724,39 @@
             showLiveToast('تم تحديد جميع التنبيهات كمقروءة.');
         }
 
-        function clearOldCenterAlerts() {
-            document.querySelectorAll('.calert-item[data-old="true"]').forEach(el => el.remove());
+        function clearOldCenterAlerts(): void {
+            document.querySelectorAll('.calert-item[data-old="true"]').forEach((el) => el.remove());
             showLiveToast('تم مسح التنبيهات القديمة.');
         }
 
-        const NOTES_STORAGE_KEY = 'smarthr_quick_notes_v1';
-        const DRAFT_STORAGE_KEY = 'smarthr_quick_note_draft_v1';
+        const NOTES_STORAGE_KEY: string = 'smarthr_quick_notes_v1';
+        const DRAFT_STORAGE_KEY: string = 'smarthr_quick_note_draft_v1';
 
-        function autoSaveDraftNote() {
-            const val = document.getElementById('quickNoteInput')?.value || '';
+        function autoSaveDraftNote(): void {
+            const input = document.getElementById('quickNoteInput');
+            const val = input instanceof HTMLTextAreaElement ? input.value : '';
             localStorage.setItem(DRAFT_STORAGE_KEY, val);
             const st = document.getElementById('noteAutoSaveStatus');
-            if (st) st.innerText = 'تم الحفظ تلقائياً ✓';
+            if (st instanceof HTMLElement) st.innerText = 'تم الحفظ تلقائياً ✓';
         }
 
-        function getSavedNotes() {
-            try { return JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || '[]'); }
-            catch { return []; }
+        function getSavedNotes(): QuickNoteItem[] {
+            try {
+                const parsed: unknown = JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || '[]');
+                return Array.isArray(parsed) ? (parsed as QuickNoteItem[]) : [];
+            } catch {
+                return [];
+            }
         }
 
-        function saveNotesArray(arr) {
+        function saveNotesArray(arr: QuickNoteItem[]): void {
             localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(arr));
         }
 
-        function addSavedQuickNote() {
+        function addSavedQuickNote(): void {
             const input = document.getElementById('quickNoteInput');
-            const text = (input?.value || '').trim();
+            if (!(input instanceof HTMLTextAreaElement)) return;
+            const text = input.value.trim();
             if (!text) {
                 showLiveToast('اكتب ملاحظة أولاً.', true);
                 return;
@@ -1743,29 +1775,29 @@
             showLiveToast('تمت إضافة الملاحظة إلى الدفتر.');
         }
 
-        function togglePinNote(id) {
-            const notes = getSavedNotes().map(n => n.id === id ? { ...n, pinned: !n.pinned } : n);
+        function togglePinNote(id: number): void {
+            const notes = getSavedNotes().map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n));
             notes.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
             saveNotesArray(notes);
             renderQuickNotes();
         }
 
-        function deleteQuickNote(id) {
-            const notes = getSavedNotes().filter(n => n.id !== id);
+        function deleteQuickNote(id: number): void {
+            const notes = getSavedNotes().filter((n) => n.id !== id);
             saveNotesArray(notes);
             renderQuickNotes();
         }
 
-        function convertNoteToTicket(id) {
-            const note = getSavedNotes().find(n => n.id === id);
+        function convertNoteToTicket(id: number): void {
+            const note = getSavedNotes().find((n) => n.id === id);
             if (!note) return;
             switchUtilityTab('helpdesk');
             createHelpdeskTicket('عطل فني', 'متوسطة', `إجراء محوّل من ملاحظة: ${note.text}`);
         }
 
-        function renderQuickNotes() {
+        function renderQuickNotes(): void {
             const draftInput = document.getElementById('quickNoteInput');
-            if (draftInput && !draftInput.value) {
+            if (draftInput instanceof HTMLTextAreaElement && !draftInput.value) {
                 draftInput.value = localStorage.getItem(DRAFT_STORAGE_KEY) || '';
             }
 
@@ -1779,26 +1811,21 @@
                 return;
             }
 
-            container.innerHTML = notes.map(n => `
-                <div class="bg-white border ${n.pinned ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'} rounded-xl p-3 space-y-2">
-                    <div class="flex justify-between items-center text-[10px] text-slate-400">
-                        <span>${n.date}</span>
-                        ${n.pinned ? '<span class="text-amber-700 font-bold">📌 مثبتة</span>' : ''}
-                    </div>
-                    <p class="text-[11px] text-slate-800 leading-relaxed">${n.text}</p>
-                    <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px] font-bold">
-                        <div class="flex gap-2">
-                            <button type="button" onclick="togglePinNote(${n.id})" class="text-amber-700 hover:underline">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
-                            <button type="button" onclick="deleteQuickNote(${n.id})" class="text-rose-600 hover:underline">حذف</button>
-                        </div>
-                        <button type="button" onclick="convertNoteToTicket(${n.id})" class="text-blue-700 hover:underline">تحويل إلى تذكرة ←</button>
-                    </div>
-                </div>`).join('');
-        }
-
-        function confirmRoleSwitch(targetRole) {
-            if (targetRole === activeRoleForUtility) return true;
-            return confirm(`تنبيه: أنت على وشك الانتقال من (${activeRoleForUtility}) إلى بوابة (${targetRole}) بصلاحيات وبيانات مختلفة. هل تريد المتابعة؟`);
+            container.innerHTML = notes.map((n) => `
+                        <div class="bg-white border ${n.pinned ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'} rounded-xl p-3 space-y-2">
+                            <div class="flex justify-between items-center text-[10px] text-slate-400">
+                                <span>${n.date}</span>
+                                ${n.pinned ? '<span class="text-amber-700 font-bold">📌 مثبتة</span>' : ''}
+                            </div>
+                            <p class="text-[11px] text-slate-800 leading-relaxed">${n.text}</p>
+                            <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px] font-bold">
+                                <div class="flex gap-2">
+                                    <button type="button" onclick="togglePinNote(${n.id})" class="text-amber-700 hover:underline">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
+                                    <button type="button" onclick="deleteQuickNote(${n.id})" class="text-rose-600 hover:underline">حذف</button>
+                                </div>
+                                <button type="button" onclick="convertNoteToTicket(${n.id})" class="text-blue-700 hover:underline">تحويل إلى تذكرة ←</button>
+                            </div>
+                        </div>`).join('');
         }
 
         handleRequestTypeChange();
