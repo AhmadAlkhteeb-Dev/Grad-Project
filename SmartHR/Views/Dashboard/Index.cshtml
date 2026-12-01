@@ -10,15 +10,11 @@
     int companySatisfaction = ViewBag.CompanySatisfactionScore ?? 92;
     bool isManagerSatisfied = ViewBag.IsManagerSatisfied ?? true;
     string managerFeedbackSummary = ViewBag.ManagerFeedbackSummary ?? "";
-
-    int pendingCount = ViewBag.PendingCount ?? 0;
-    int approvedCount = ViewBag.ApprovedCount ?? 0;
-    int rejectedCount = ViewBag.RejectedCount ?? 0;
-    int anonymousCount = ViewBag.AnonymousCount ?? 0;
     var auditLogs = ViewBag.AuditLogs as List<SmartHR_Platform.Models.AuditLogEntry> ?? new();
     var allHistoryRequests = ViewBag.AllRequestsForHistory as List<SmartHR_Platform.Models.EmployeeRequest> ?? Model;
     var recentDecisions = ViewBag.RecentDecisions as List<SmartHR_Platform.Controllers.RecentDecisionItem> ?? new();
-
+    var departmentStabilities = ViewBag.DepartmentStabilities as List<SmartHR_Platform.Controllers.DepartmentStabilityItem> ?? new();
+    var highRiskEmployees = ViewBag.HighRiskEmployees as List<SmartHR_Platform.Controllers.HighRiskEmployeeItem> ?? new();
     var priorityRequests = Model
         .Where(r => r.Status == SmartHR_Platform.Models.RequestStatus.Pending &&
                    (r.Type == SmartHR_Platform.Models.RequestType.Resignation ||
@@ -26,13 +22,13 @@
                     r.IsAnonymous))
         .ToList();
 
-    var departments = new[]
-    {
-        new { Name = "تطوير البرمجيات", Stability = "91%", Risk = "مستقر", Criteria = "التزام المهام 94% + استقرار الفريق 89%" },
-        new { Name = "المبيعات", Stability = "79%", Risk = "متوسط", Criteria = "تحقيق الأهداف الفصلية 81% + معدل دوران متوسط" },
-        new { Name = "العمليات", Stability = "88%", Risk = "مستقر", Criteria = "زمن إنجاز العمليات SLA 90% + انضباط عالٍ" },
-        new { Name = "الدعم الفني", Stability = "76%", Risk = "يحتاج متابعة", Criteria = "ضغط المناوبات المسائية + سرعة إغلاق التذاكر" }
-    };
+    int pendingCount = ViewBag.PendingCount ?? 0;
+    int approvedCount = ViewBag.ApprovedCount ?? 0;
+    int rejectedCount = ViewBag.RejectedCount ?? 0;
+    int anonymousCount = ViewBag.AnonymousCount ?? 0;
+    string initialStatusFilter = ViewBag.InitialStatusFilter ?? "All";
+    string initialRiskFilter = ViewBag.InitialRiskFilter ?? "All";
+    int priorityTotalCount = priorityRequests.Count + highRiskEmployees.Count;
 
     string GetTypeArabic(SmartHR_Platform.Models.RequestType t) => t switch
     {
@@ -45,6 +41,7 @@
         SmartHR_Platform.Models.RequestType.AnonymousWhistleblowing => "بلاغ سري",
         SmartHR_Platform.Models.RequestType.Resignation => "استقالة",
         _ => t.ToString()
+    };
     };
 
     bool HasLeaveConflict(SmartHR_Platform.Models.EmployeeRequest candidate)
@@ -169,15 +166,15 @@
             <div>
                 <h2 class="text-xl font-black text-slate-900">
                     @(currentRole == "Employee" ? $"بوابة الموظف ({currentEmployeeName}) — الخدمات الذاتية والطلبات" :
-                      currentRole == "Manager" ? "لوحة المدير المباشر — مراجعة طلبات الفريق" :
-                      currentRole == "HR" ? "إدارة الموارد البشرية — مؤشرات الشركة والتقارير" :
-                      "مدير النظام — سجل التدقيق الأمني (Audit Trail)")
+                                        currentRole == "Manager" ? "لوحة المدير المباشر — مراجعة طلبات الفريق" :
+                                        currentRole == "HR" ? "إدارة الموارد البشرية — مؤشرات الشركة والتقارير" :
+                                        "مدير النظام — سجل التدقيق الأمني (Audit Trail)")
                 </h2>
                 <p class="text-xs text-slate-500 mt-1">
                     @(currentRole == "Employee" ? "تقديم الإجازات، السلف، أذونات الخروج، ومتابعة مسار الطلبات وتقييم الأداء الشخصي." :
-                      currentRole == "Manager" ? "متابعة طلبات الفريق، التحقق من تعارض الإجازات، والموافقة الفردية أو الجماعية." :
-                      currentRole == "HR" ? "تحليلات استقرار الكفاءات، التقارير التنفيذية، والبلاغات السرية." :
-                      "مراقبة حركات النظام والصلاحيات وسجل التدقيق.")
+                                        currentRole == "Manager" ? "متابعة طلبات الفريق، التحقق من تعارض الإجازات، والموافقة الفردية أو الجماعية." :
+                                        currentRole == "HR" ? "تحليلات استقرار الكفاءات، التقارير التنفيذية، والبلاغات السرية." :
+                                        "مراقبة حركات النظام والصلاحيات وسجل التدقيق.")
                 </p>
             </div>
 
@@ -190,7 +187,7 @@
                 }
                 else if (currentRole == "Manager")
                 {
-                    <button type="button" onclick="filterRequests('Pending')" class="px-4 py-2.5 rounded-xl primary-btn text-xs font-bold">
+                    <button type="button" onclick="handleStatCardFilter('Pending')" class="px-4 py-2.5 rounded-xl primary-btn text-xs font-bold">
                         المعلقة (<span class="pending-counter-val">@pendingCount</span>)
                     </button>
                 }
@@ -245,7 +242,7 @@
         @if (canViewCompanyAnalytics)
         {
             <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                <button type="button" onclick="@(currentRole == "Manager" ? "filterRequests('All')" : "")" class="text-right panel p-5 rounded-2xl border-r-4 border-r-blue-600 hover:border-blue-400 transition">
+                <button type="button" onclick="handleStatCardFilter('All')" class="text-right panel p-5 rounded-2xl border-r-4 border-r-blue-600 hover:border-blue-400 transition cursor-pointer">
                     <p class="text-xs text-slate-500 font-bold">إجمالي الطلبات (انقر للكل)</p>
                     <div class="flex items-end justify-between mt-2">
                         <span class="text-2xl font-black text-slate-900">@Model.Count</span>
@@ -253,7 +250,7 @@
                     </div>
                 </button>
 
-                <button type="button" onclick="@(currentRole == "Manager" ? "filterRequests('Pending')" : "")" class="text-right panel p-5 rounded-2xl border-r-4 border-r-amber-500 hover:border-amber-400 transition">
+                <button type="button" onclick="handleStatCardFilter('Pending')" class="text-right panel p-5 rounded-2xl border-r-4 border-r-amber-500 hover:border-amber-400 transition cursor-pointer">
                     <p class="text-xs text-slate-500 font-bold">الطلبات المعلقة (انقر للفلترة)</p>
                     <div class="flex items-end justify-between mt-2">
                         <span class="text-2xl font-black text-amber-600 pending-counter-val">@pendingCount</span>
@@ -261,7 +258,7 @@
                     </div>
                 </button>
 
-                <div class="panel p-5 rounded-2xl border-r-4 border-r-emerald-600" title="تُحسب النسبة بناءً على: الالتزام بالحضور والمهام (40%)، سرعة الإنجاز (35%)، واستقرار الفريق (25%).">
+                <button type="button" onclick="handleRiskCardFilter('High')" class="text-right panel p-5 rounded-2xl border-r-4 border-r-emerald-600 hover:border-emerald-400 transition cursor-pointer" title="تُحسب النسبة بناءً على: الالتزام بالحضور والمهام (40%)، سرعة الإنجاز (35%)، واستقرار الفريق (25%).">
                     <div class="flex items-center justify-between">
                         <p class="text-xs text-slate-500 font-bold">مؤشر الاستقرار والمهارات</p>
                         <span class="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-bold cursor-help" title="تُحسب النسبة بناءً على: الالتزام بالمهام (40%)، سرعة الإنجاز (35%)، واستقرار الفريق (25%).">كيف تُحسب؟ ⓘ</span>
@@ -271,11 +268,11 @@
                         <span class="text-[11px] text-slate-500 font-semibold">أداء ومهارات الفريق</span>
                     </div>
                     <p class="text-[10px] text-slate-400 mt-1.5">المعايير: إنجاز المهام (40%)، SLA (35%)، استقرار الفريق (25%).</p>
-                </div>
+                </button>
 
                 @if (currentRole == "Manager")
                 {
-                    <button type="button" onclick="filterRequests('Rejected')" class="text-right panel p-5 rounded-2xl border-r-4 border-r-rose-600 hover:border-rose-400 transition">
+                    <button type="button" onclick="handleStatCardFilter('Rejected')" class="text-right panel p-5 rounded-2xl border-r-4 border-r-rose-600 hover:border-rose-400 transition cursor-pointer">
                         <p class="text-xs text-slate-500 font-bold">الطلبات المرفوضة (انقر للفلترة)</p>
                         <div class="flex items-end justify-between mt-2">
                             <span id="statRejectedCard" class="text-2xl font-black text-rose-600">@rejectedCount</span>
@@ -285,13 +282,13 @@
                 }
                 else
                 {
-                    <div class="panel p-5 rounded-2xl border-r-4 border-r-indigo-600">
+                    <button type="button" onclick="handleStatCardFilter('Anonymous')" class="text-right panel p-5 rounded-2xl border-r-4 border-r-indigo-600 hover:border-indigo-400 transition cursor-pointer">
                         <p class="text-xs text-slate-500 font-bold">البلاغات السرية المحمية</p>
                         <div class="flex items-end justify-between mt-2">
                             <span class="text-2xl font-black text-indigo-700">@anonymousCount</span>
                             <span class="text-[11px] text-slate-500">مجهولة المصدر</span>
                         </div>
-                    </div>
+                    </button>
                 }
             </section>
 
@@ -315,7 +312,7 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
-                                @foreach (var dept in departments)
+                                @foreach (var dept in departmentStabilities)
                                 {
                                     <tr>
                                         <td class="py-2.5 font-bold text-slate-800">@dept.Name</td>
@@ -333,19 +330,37 @@
                     </div>
                 </div>
 
-                <div class="lg:col-span-6 panel p-5 rounded-2xl">
+                <div id="priorityCasesCard" class="lg:col-span-6 panel p-5 rounded-2xl">
                     <div class="flex justify-between items-center mb-4">
                         <h3 class="font-extrabold text-sm text-slate-900">حالات ذات أولوية للمتابعة</h3>
-                        <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">@priorityRequests.Count حالات</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">@priorityTotalCount حالات</span>
                     </div>
                     <div class="space-y-2.5 max-h-52 overflow-y-auto">
-                        @if (!priorityRequests.Any())
+                        @if (priorityTotalCount == 0)
                         {
-                            <p class="text-xs text-slate-400 py-6 text-center">لا توجد حالات حرجة معلقة حالياً.</p>
+                            <p class="text-xs text-slate-400 py-6 text-center">لا توجد حالات حرجة معلقة أو خطورة عالية حالياً.</p>
                         }
+
+                        @foreach (var hrEmp in highRiskEmployees)
+                        {
+                            <div class="priority-item card-item p-3 rounded-xl flex justify-between items-center gap-2 border-r-4 border-r-rose-500" data-risk="High">
+                                <div class="min-w-0">
+                                    <p class="text-xs font-bold text-slate-900 truncate">
+                                        @hrEmp.EmployeeName — <span class="text-rose-700">خطورة مرتفعة (@hrEmp.RiskProbability%)</span>
+                                    </p>
+                                    <p class="text-[11px] text-slate-500 truncate">@hrEmp.Department • @hrEmp.Summary</p>
+                                </div>
+                                <button type="button"
+                                        onclick='openInspectModal(@hrEmp.EmployeeId, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(hrEmp.EmployeeName)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(hrEmp.Department)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize($"مؤشر خطر مرتفع ({hrEmp.RiskLevel})")), @Html.Raw(System.Text.Json.JsonSerializer.Serialize($"{hrEmp.RiskProbability}% احتمالية")), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(hrEmp.Summary)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize("يوصى بمتابعة استبقاء الموظف وتقييم عبء العمل مع قسم الموارد البشرية.")), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(hrEmp.UpdatedAtText)))'
+                                        class="shrink-0 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-slate-200 text-[11px] font-bold text-blue-700">
+                                    معاينة
+                                </button>
+                            </div>
+                        }
+
                         @foreach (var item in priorityRequests)
                         {
-                            <div class="card-item p-3 rounded-xl flex justify-between items-center gap-2">
+                            <div class="priority-item card-item p-3 rounded-xl flex justify-between items-center gap-2" data-risk="Request">
                                 <div class="min-w-0">
                                     <p class="text-xs font-bold text-slate-900 truncate">@item.EmployeeName — <span class="text-blue-700">@GetTypeArabic(item.Type)</span></p>
                                     <p class="text-[11px] text-slate-500 truncate">@item.Department • @item.Details</p>
@@ -651,10 +666,10 @@
                             <option value="Resignation">الاستقالات</option>
                         </select>
                     </div>
-
                     <div class="bg-blue-50/70 border border-blue-200 p-3.5 rounded-xl mb-5 flex flex-wrap items-center justify-between gap-3">
                         <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
-                            <input type="checkbox" id="selectAllPending" onchange="toggleSelectAllPending(document.getElementById('selectAllPending'))" class="w-4 h-4 rounded accent-blue-700" />
+                            <input type="checkbox" id="selectAllPending" onchange="toggleSelectAllPending(this)" class="w-4 h-4 rounded accent-blue-700" />
+                            <span>تحديد المعلّق الظاهر (<strong id="selectedBulkCount">0</strong>)</span>
                         </label>
                         <div class="flex flex-wrap items-center gap-2">
                             <input type="text" id="bulkApprovalNote" placeholder="ملاحظة للموافقة الجماعية (اختياري)..." class="bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 outline-none" />
@@ -668,12 +683,19 @@
                         @foreach (var req in Model)
                         {
                             bool isPending = req.Status == SmartHR_Platform.Models.RequestStatus.Pending;
-                            bool hasConflict = HasLeaveConflict(req);
-
+                            bool hasConflict = req.Type == SmartHR_Platform.Models.RequestType.AnnualLeave &&
+                            req.StartDate.HasValue && req.EndDate.HasValue &&
+                            allHistoryRequests.Any(other =>
+                            other.Id != req.Id &&
+                            other.Type == SmartHR_Platform.Models.RequestType.AnnualLeave &&
+                            other.Status != SmartHR_Platform.Models.RequestStatus.Rejected &&
+                            other.StartDate.HasValue && other.EndDate.HasValue &&
+                            other.StartDate.Value.Date <= req.EndDate.Value.Date &&
+                            other.EndDate.Value.Date >= req.StartDate.Value.Date);
                             var empHistory = allHistoryRequests.Where(x => x.EmployeeName == req.EmployeeName).ToList();
                             int usedLeaveDays = empHistory
-                                .Where(x => x.Type == SmartHR_Platform.Models.RequestType.AnnualLeave && x.Status == SmartHR_Platform.Models.RequestStatus.Approved && x.StartDate.HasValue)
-                                .Sum(x => Math.Max(1, ((x.EndDate ?? x.StartDate)!.Value.Date - x.StartDate!.Value.Date).Days + 1));
+                            .Where(x => x.Type == SmartHR_Platform.Models.RequestType.AnnualLeave && x.Status == SmartHR_Platform.Models.RequestStatus.Approved && x.StartDate.HasValue)
+                            .Sum(x => Math.Max(1, ((x.EndDate ?? x.StartDate)!.Value.Date - x.StartDate!.Value.Date).Days + 1));
                             int remainingLeaveBalance = Math.Max(0, 21 - usedLeaveDays);
                             int empApprovedCount = empHistory.Count(x => x.Status == SmartHR_Platform.Models.RequestStatus.Approved);
                             int empRejectedCount = empHistory.Count(x => x.Status == SmartHR_Platform.Models.RequestStatus.Rejected);
@@ -682,6 +704,7 @@
                                  class="request-item card-item p-5 rounded-2xl border-r-4 @(isPending ? "border-r-amber-500" : "border-r-blue-600")"
                                  data-status="@req.Status"
                                  data-type="@req.Type"
+                                 data-anonymous="@req.IsAnonymous.ToString().ToLower()"
                                  data-search="@req.Id @req.EmployeeName @req.Department @GetTypeArabic(req.Type) @req.Details">
 
                                 @if (hasConflict)
@@ -812,8 +835,11 @@
                     </a>
                 </div>
 
-                <div class="panel p-6 rounded-2xl">
-                    <h3 class="font-extrabold text-slate-900 text-base mb-4">صندوق البلاغات السرية (مجهولة المصدر 🔒)</h3>
+                <div id="whistleblowerSection" class="panel p-6 rounded-2xl">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-extrabold text-slate-900 text-base">صندوق البلاغات السرية (مجهولة المصدر 🔒)</h3>
+                        <span id="hrFilterBadge" class="hidden px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold"></span>
+                    </div>
                     <div class="space-y-3">
                         @if (!Model.Any(r => r.IsAnonymous))
                         {
@@ -821,7 +847,7 @@
                         }
                         @foreach (var whistle in Model.Where(r => r.IsAnonymous))
                         {
-                            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <div class="hr-whistle-item bg-slate-50 p-4 rounded-xl border border-slate-200">
                                 <div class="flex justify-between items-center mb-2">
                                     <span class="px-2.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-bold">بلاغ سري — @whistle.Department</span>
                                     <span class="text-[11px] text-slate-500">@whistle.CreatedAt.ToString("yyyy-MM-dd HH:mm")</span>
@@ -1155,31 +1181,17 @@
         </div>
     </aside>
 
-    <script lang="ts">
-        interface UpdatedRequestItem {
-            id: number;
-            employeeName: string;
-            note: string;
-            timeText: string;
-        }
+    <script>
+        let currentStatusFilter = '@initialStatusFilter';
+        const activeRoleForUtility = '@currentRole';
+        let toastTimer = undefined;
 
-        interface QuickNoteItem {
-            id: number;
-            text: string;
-            pinned: boolean;
-            date: string;
-        }
-
-        let currentStatusFilter: string = 'All';
-        const activeRoleForUtility: string = '@currentRole';
-        let toastTimer: ReturnType<typeof setTimeout> | undefined;
-
-        function getAntiForgeryToken(): string {
+        function getAntiForgeryToken() {
             const el = document.querySelector('#antiForgeryTokenForm input[name="__RequestVerificationToken"]');
             return el instanceof HTMLInputElement ? el.value : '';
         }
 
-        function showLiveToast(message: string, isError: boolean = false): void {
+        function showLiveToast(message, isError = false) {
             const toast = document.getElementById('liveToast');
             const icon = document.getElementById('liveToastIcon');
             const text = document.getElementById('liveToastText');
@@ -1196,7 +1208,7 @@
             }, 3500);
         }
 
-        function syncCounters(pending: number, approved: number, rejected: number): void {
+        function syncCounters(pending, approved, rejected) {
             document.querySelectorAll('.pending-counter-val').forEach((el) => {
                 if (el instanceof HTMLElement) el.innerText = String(pending);
             });
@@ -1215,7 +1227,7 @@
             if (statRejectedCard) statRejectedCard.innerText = String(rejected);
         }
 
-        function prependRecentDecision(reqId: number, empName: string, decisionLabel: string, note: string, timeText: string): void {
+        function prependRecentDecision(reqId, empName, decisionLabel, note, timeText) {
             const list = document.getElementById('recentDecisionsList');
             if (!list) return;
 
@@ -1223,18 +1235,18 @@
             const badgeClass = isRej ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800';
 
             const html = `
-                        <div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1">
-                            <div class="flex justify-between items-center">
-                                <span class="font-extrabold text-slate-900">#${reqId} — ${empName}</span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${decisionLabel}</span>
-                            </div>
-                            <p class="text-slate-600 text-[11px]">${note}</p>
-                            <p class="text-[10px] text-slate-400 text-left">${timeText}</p>
-                        </div>`;
+                <div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1">
+                    <div class="flex justify-between items-center">
+                        <span class="font-extrabold text-slate-900">#${reqId} — ${empName}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${decisionLabel}</span>
+                    </div>
+                    <p class="text-slate-600 text-[11px]">${note}</p>
+                    <p class="text-[10px] text-slate-400 text-left">${timeText}</p>
+                </div>`;
             list.insertAdjacentHTML('afterbegin', html);
         }
 
-        async function submitManagerDecision(id: number, isApproved: boolean): Promise<void> {
+        async function submitManagerDecision(id, isApproved) {
             const noteEl = document.getElementById('note-input-' + id);
             const noteInput = noteEl instanceof HTMLInputElement ? noteEl : null;
             const errorEl = document.getElementById('note-error-' + id);
@@ -1296,10 +1308,10 @@
             const actionBox = document.getElementById('req-action-box-' + id);
             if (actionBox) {
                 actionBox.innerHTML = `
-                            <div class="text-xs space-y-1">
-                                <p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${data.status}</p>
-                                <p class="text-slate-600">${data.note}</p>
-                            </div>`;
+                    <div class="text-xs space-y-1">
+                        <p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${data.status}</p>
+                        <p class="text-slate-600">${data.note}</p>
+                    </div>`;
             }
 
             const notifItem = document.getElementById('notif-item-' + id);
@@ -1310,7 +1322,7 @@
             showLiveToast(`تم تسجيل قرار (${data.decisionLabel}) للطلب #${id} فوراً.`);
         }
 
-        function toggleSelectAllPending(masterCb: EventTarget | null): void {
+        function toggleSelectAllPending(masterCb) {
             const isChecked = masterCb instanceof HTMLInputElement ? masterCb.checked : false;
             document.querySelectorAll('.request-item').forEach((card) => {
                 if (!(card instanceof HTMLElement) || card.style.display === 'none') return;
@@ -1320,13 +1332,13 @@
             updateBulkCount();
         }
 
-        function updateBulkCount(): void {
+        function updateBulkCount() {
             const count = document.querySelectorAll('.bulk-checkbox:checked').length;
             const el = document.getElementById('selectedBulkCount');
             if (el instanceof HTMLElement) el.innerText = String(count);
         }
 
-        async function executeBulkApprove(): Promise<void> {
+        async function executeBulkApprove() {
             const checkedBoxes = Array.from(document.querySelectorAll('.bulk-checkbox:checked'));
             const ids = checkedBoxes
                 .map((cb) => (cb instanceof HTMLInputElement ? parseInt(cb.value, 10) : NaN))
@@ -1356,7 +1368,7 @@
 
             syncCounters(data.pendingCount, data.approvedCount, data.rejectedCount);
 
-            const updatedItems: UpdatedRequestItem[] = Array.isArray(data.updated) ? data.updated : [];
+            const updatedItems = Array.isArray(data.updated) ? data.updated : [];
             updatedItems.forEach((item) => {
                 prependRecentDecision(item.id, item.employeeName, 'مقبول (جماعي)', item.note, item.timeText);
 
@@ -1378,10 +1390,10 @@
                 const actionBox = document.getElementById('req-action-box-' + item.id);
                 if (actionBox) {
                     actionBox.innerHTML = `
-                                <div class="text-xs space-y-1">
-                                    <p class="font-bold text-emerald-700">الحالة: Approved</p>
-                                    <p class="text-slate-600">${item.note}</p>
-                                </div>`;
+                        <div class="text-xs space-y-1">
+                            <p class="font-bold text-emerald-700">الحالة: Approved</p>
+                            <p class="text-slate-600">${item.note}</p>
+                        </div>`;
                 }
 
                 const notifItem = document.getElementById('notif-item-' + item.id);
@@ -1395,12 +1407,12 @@
             showLiveToast(`تمت الموافقة الجماعية على ${data.count} طلبات بنجاح.`);
         }
 
-        function toggleNotifications(): void {
+        function toggleNotifications() {
             const box = document.getElementById('notifDropdown');
             if (box) box.classList.toggle('hidden');
         }
 
-        function handleRequestTypeChange(): void {
+        function handleRequestTypeChange() {
             const selectEl = document.getElementById('requestTypeSelect');
             if (!(selectEl instanceof HTMLSelectElement)) return;
             const val = selectEl.value;
@@ -1442,7 +1454,7 @@
             }
         }
 
-        function updateSalaryCounter(): void {
+        function updateSalaryCounter() {
             const curEl = document.getElementById('currentSalaryInput');
             const raiseEl = document.getElementById('raiseAmountInput');
             const cur = curEl instanceof HTMLInputElement ? (parseFloat(curEl.value) || 0) : 0;
@@ -1461,7 +1473,7 @@
             }
         }
 
-        function activateWhistleblower(): void {
+        function activateWhistleblower() {
             const select = document.getElementById('requestTypeSelect');
             if (select instanceof HTMLSelectElement) {
                 select.value = 'AnonymousWhistleblowing';
@@ -1470,14 +1482,14 @@
             }
         }
 
-        function setInputValue(id: string, val: string): void {
+        function setInputValue(id, val) {
             const el = document.getElementById(id);
             if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
                 el.value = val ?? '';
             }
         }
 
-        function openEditModal(id: number, details: string, startDate: string, endDate: string, exitTime: string, advanceAmount: string, curSalary: string, raiseAmount: string): void {
+        function openEditModal(id, details, startDate, endDate, exitTime, advanceAmount, curSalary, raiseAmount) {
             setInputValue('editReqId', String(id));
             setInputValue('editDetails', details);
             setInputValue('editStartDate', startDate);
@@ -1489,11 +1501,48 @@
             document.getElementById('editModal')?.classList.remove('hidden');
         }
 
-        function closeEditModal(): void {
+        function closeEditModal() {
             document.getElementById('editModal')?.classList.add('hidden');
         }
 
-        function filterRequests(status: string): void {
+        function handleStatCardFilter(status) {
+            if (activeRoleForUtility === 'Manager') {
+                filterRequests(status);
+                document.getElementById('requestsListContainer')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                return;
+            }
+
+            if (activeRoleForUtility === 'HR') {
+                const badge = document.getElementById('hrFilterBadge');
+                if (badge instanceof HTMLElement) {
+                    if (status === 'All') {
+                        badge.classList.add('hidden');
+                    } else {
+                        badge.classList.remove('hidden');
+                        badge.innerText = 'الفلترة النشطة: ' + status;
+                    }
+                }
+                if (status === 'Anonymous') {
+                    document.getElementById('whistleblowerSection')?.scrollIntoView({ behavior: 'smooth' });
+                    showLiveToast('تم الانتقال إلى صندوق البلاغات السرية.');
+                } else {
+                    document.getElementById('priorityCasesCard')?.scrollIntoView({ behavior: 'smooth' });
+                    showLiveToast(`تم تحديد عرض مؤشرات الحالات (${status}).`);
+                }
+            }
+        }
+
+        function handleRiskCardFilter(riskLevel) {
+            document.querySelectorAll('.priority-item').forEach((el) => {
+                if (!(el instanceof HTMLElement)) return;
+                const itemRisk = el.getAttribute('data-risk');
+                el.style.display = (riskLevel === 'All' || itemRisk === riskLevel) ? 'flex' : 'none';
+            });
+            document.getElementById('priorityCasesCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            showLiveToast('تمت تصفية الحالات ذات الخطورة المرتفعة للمتابعة.');
+        }
+
+        function filterRequests(status) {
             currentStatusFilter = status;
             document.querySelectorAll('.filter-btn').forEach((btn) => {
                 if (btn.getAttribute('data-status') === status) {
@@ -1507,7 +1556,7 @@
             applyRequestFilters();
         }
 
-        function applyRequestFilters(): void {
+        function applyRequestFilters() {
             const searchEl = document.getElementById('requestSearchInput');
             const typeEl = document.getElementById('typeFilterSelect');
             const query = searchEl instanceof HTMLInputElement ? searchEl.value.toLowerCase().trim() : '';
@@ -1517,9 +1566,13 @@
                 if (!(item instanceof HTMLElement)) return;
                 const itemStatus = item.getAttribute('data-status');
                 const itemType = item.getAttribute('data-type');
+                const isAnon = item.getAttribute('data-anonymous') === 'true';
                 const itemSearch = (item.getAttribute('data-search') || '').toLowerCase();
 
-                const matchesStatus = (currentStatusFilter === 'All' || itemStatus === currentStatusFilter);
+                const matchesStatus =
+                    currentStatusFilter === 'All' ||
+                    (currentStatusFilter === 'Anonymous' && isAnon) ||
+                    itemStatus === currentStatusFilter;
                 const matchesType = (selectedType === 'All' || itemType === selectedType);
                 const matchesSearch = (!query || itemSearch.includes(query));
 
@@ -1527,7 +1580,7 @@
             });
         }
 
-        function filterAuditLogs(): void {
+        function filterAuditLogs() {
             const input = document.getElementById('auditSearchInput');
             const query = input instanceof HTMLInputElement ? input.value.toLowerCase().trim() : '';
             document.querySelectorAll('.audit-row').forEach((row) => {
@@ -1537,40 +1590,40 @@
             });
         }
 
-        function setElementText(id: string, val: string): void {
+        function setElementText(id, val) {
             const el = document.getElementById(id);
             if (el instanceof HTMLElement) el.innerText = String(val ?? '');
         }
 
-        function openInspectModal(id: number, emp: string, dept: string, type: string, status: string, details: string, note: string, date: string): void {
-            setElementText('modalTitle', 'معاينة الطلب #' + id);
+        function openInspectModal(id, emp, dept, type, status, details, note, date) {
+            setElementText('modalTitle', 'معاينة #' + id);
             setElementText('modalEmp', emp);
             setElementText('modalDept', dept);
             setElementText('modalType', type);
             setElementText('modalStatus', status);
             setElementText('modalDetails', details);
             setElementText('modalNote', note);
-            setElementText('modalDate', 'تاريخ الإنشاء: ' + date);
+            setElementText('modalDate', 'التاريخ: ' + date);
             document.getElementById('inspectModal')?.classList.remove('hidden');
         }
 
-        function closeInspectModal(): void {
+        function closeInspectModal() {
             document.getElementById('inspectModal')?.classList.add('hidden');
         }
 
-        let lastAssistantQuestion: string = '';
-        let lastAssistantReply: string = '';
+        let lastAssistantQuestion = '';
+        let lastAssistantReply = '';
 
-        function openUtilityTab(tabName: string): void {
+        function openUtilityTab(tabName) {
             document.getElementById('utilityDrawer')?.classList.remove('hidden');
             switchUtilityTab(tabName);
         }
 
-        function closeUtilityDrawer(): void {
+        function closeUtilityDrawer() {
             document.getElementById('utilityDrawer')?.classList.add('hidden');
         }
 
-        function switchUtilityTab(tabName: string): void {
+        function switchUtilityTab(tabName) {
             document.querySelectorAll('.utab-panel').forEach((p) => p.classList.add('hidden'));
             document.getElementById('utab-' + tabName)?.classList.remove('hidden');
 
@@ -1586,7 +1639,7 @@
             if (tabName === 'notes') renderQuickNotes();
         }
 
-        async function createHelpdeskTicket(overrideCat?: string, overridePrio?: string, overrideDesc?: string): Promise<void> {
+        async function createHelpdeskTicket(overrideCat, overridePrio, overrideDesc) {
             const catEl = document.getElementById('ticketCategory');
             const prioEl = document.getElementById('ticketPriority');
             const descEl = document.getElementById('ticketDescription');
@@ -1624,29 +1677,29 @@
             const t = data.ticket;
             const list = document.getElementById('ticketsListContainer');
             list?.insertAdjacentHTML('afterbegin', `
-                        <div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <span class="font-extrabold text-blue-700">${t.ticketNo} — ${t.category}</span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${t.status}</span>
-                            </div>
-                            <p class="text-slate-700 text-[11px]">${t.summary}</p>
-                            <div class="flex justify-between text-[10px] text-slate-400">
-                                <span>الأولوية: ${t.priority}</span>
-                                <span>${t.createdAtText}</span>
-                            </div>
-                        </div>`);
+                <div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1">
+                    <div class="flex items-center justify-between">
+                        <span class="font-extrabold text-blue-700">${t.ticketNo} — ${t.category}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${t.status}</span>
+                    </div>
+                    <p class="text-slate-700 text-[11px]">${t.summary}</p>
+                    <div class="flex justify-between text-[10px] text-slate-400">
+                        <span>الأولوية: ${t.priority}</span>
+                        <span>${t.createdAtText}</span>
+                    </div>
+                </div>`);
 
             if (!overrideDesc && descEl instanceof HTMLTextAreaElement) descEl.value = '';
             showLiveToast(`تم فتح التذكرة ${t.ticketNo} بنجاح.`);
         }
 
-        function handleAssistantKeydown(event?: Event): void {
-            if (event && 'key' in event && (event as KeyboardEvent).key === 'Enter') {
+        function handleAssistantKeydown(event) {
+            if (event && event.key === 'Enter') {
                 askSmartAssistant();
             }
         }
 
-        function askSmartAssistant(presetPrompt?: string): void {
+        function askSmartAssistant(presetPrompt) {
             const input = document.getElementById('assistantInput');
             const rawVal = presetPrompt || (input instanceof HTMLInputElement ? input.value : '');
             const prompt = String(rawVal || '').trim();
@@ -1657,7 +1710,7 @@
 
             const chatBox = document.getElementById('assistantChatBox');
             chatBox?.insertAdjacentHTML('beforeend', `
-                        <div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${prompt}</div>`);
+                <div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${prompt}</div>`);
 
             let reply = '';
             if (prompt.includes('الأمنية') || prompt.includes('التدقيق')) {
@@ -1672,11 +1725,11 @@
 
             lastAssistantReply = reply;
             chatBox?.insertAdjacentHTML('beforeend', `
-                        <div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6 leading-relaxed">${reply}</div>`);
+                <div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6 leading-relaxed">${reply}</div>`);
             if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
         }
 
-        function copyLastAssistantReply(): void {
+        function copyLastAssistantReply() {
             if (!lastAssistantReply) {
                 showLiveToast('لا يوجد رد لنسخه بعد.', true);
                 return;
@@ -1685,7 +1738,7 @@
             showLiveToast('تم نسخ آخر رد من المساعد الذكي.');
         }
 
-        function escalateAssistantToTicket(): void {
+        function escalateAssistantToTicket() {
             const desc = lastAssistantQuestion
                 ? `استفسار محوّل من المساعد الذكي: ${lastAssistantQuestion}`
                 : 'طلب متابعة بشرية محوّل من المساعد الذكي.';
@@ -1693,7 +1746,7 @@
             createHelpdeskTicket('نظام الموارد البشرية', 'متوسطة', desc);
         }
 
-        function filterCenterAlerts(mode: string): void {
+        function filterCenterAlerts(mode) {
             document.querySelectorAll('.calert-tab').forEach((btn) => {
                 if (btn.getAttribute('data-filter') === mode) {
                     btn.classList.remove('bg-slate-100', 'text-slate-700');
@@ -1713,7 +1766,7 @@
             });
         }
 
-        function markAllCenterAlertsRead(): void {
+        function markAllCenterAlertsRead() {
             document.querySelectorAll('.calert-item').forEach((item) => {
                 item.setAttribute('data-unread', 'false');
                 item.classList.remove('bg-blue-50/60', 'border-blue-200');
@@ -1724,15 +1777,15 @@
             showLiveToast('تم تحديد جميع التنبيهات كمقروءة.');
         }
 
-        function clearOldCenterAlerts(): void {
+        function clearOldCenterAlerts() {
             document.querySelectorAll('.calert-item[data-old="true"]').forEach((el) => el.remove());
             showLiveToast('تم مسح التنبيهات القديمة.');
         }
 
-        const NOTES_STORAGE_KEY: string = 'smarthr_quick_notes_v1';
-        const DRAFT_STORAGE_KEY: string = 'smarthr_quick_note_draft_v1';
+        const NOTES_STORAGE_KEY = 'smarthr_quick_notes_v1';
+        const DRAFT_STORAGE_KEY = 'smarthr_quick_note_draft_v1';
 
-        function autoSaveDraftNote(): void {
+        function autoSaveDraftNote() {
             const input = document.getElementById('quickNoteInput');
             const val = input instanceof HTMLTextAreaElement ? input.value : '';
             localStorage.setItem(DRAFT_STORAGE_KEY, val);
@@ -1740,20 +1793,20 @@
             if (st instanceof HTMLElement) st.innerText = 'تم الحفظ تلقائياً ✓';
         }
 
-        function getSavedNotes(): QuickNoteItem[] {
+        function getSavedNotes() {
             try {
-                const parsed: unknown = JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || '[]');
-                return Array.isArray(parsed) ? (parsed as QuickNoteItem[]) : [];
+                const parsed = JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || '[]');
+                return Array.isArray(parsed) ? parsed : [];
             } catch {
                 return [];
             }
         }
 
-        function saveNotesArray(arr: QuickNoteItem[]): void {
+        function saveNotesArray(arr) {
             localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(arr));
         }
 
-        function addSavedQuickNote(): void {
+        function addSavedQuickNote() {
             const input = document.getElementById('quickNoteInput');
             if (!(input instanceof HTMLTextAreaElement)) return;
             const text = input.value.trim();
@@ -1775,27 +1828,27 @@
             showLiveToast('تمت إضافة الملاحظة إلى الدفتر.');
         }
 
-        function togglePinNote(id: number): void {
+        function togglePinNote(id) {
             const notes = getSavedNotes().map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n));
             notes.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
             saveNotesArray(notes);
             renderQuickNotes();
         }
 
-        function deleteQuickNote(id: number): void {
+        function deleteQuickNote(id) {
             const notes = getSavedNotes().filter((n) => n.id !== id);
             saveNotesArray(notes);
             renderQuickNotes();
         }
 
-        function convertNoteToTicket(id: number): void {
+        function convertNoteToTicket(id) {
             const note = getSavedNotes().find((n) => n.id === id);
             if (!note) return;
             switchUtilityTab('helpdesk');
             createHelpdeskTicket('عطل فني', 'متوسطة', `إجراء محوّل من ملاحظة: ${note.text}`);
         }
 
-        function renderQuickNotes(): void {
+        function renderQuickNotes() {
             const draftInput = document.getElementById('quickNoteInput');
             if (draftInput instanceof HTMLTextAreaElement && !draftInput.value) {
                 draftInput.value = localStorage.getItem(DRAFT_STORAGE_KEY) || '';
@@ -1812,20 +1865,20 @@
             }
 
             container.innerHTML = notes.map((n) => `
-                        <div class="bg-white border ${n.pinned ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'} rounded-xl p-3 space-y-2">
-                            <div class="flex justify-between items-center text-[10px] text-slate-400">
-                                <span>${n.date}</span>
-                                ${n.pinned ? '<span class="text-amber-700 font-bold">📌 مثبتة</span>' : ''}
-                            </div>
-                            <p class="text-[11px] text-slate-800 leading-relaxed">${n.text}</p>
-                            <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px] font-bold">
-                                <div class="flex gap-2">
-                                    <button type="button" onclick="togglePinNote(${n.id})" class="text-amber-700 hover:underline">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
-                                    <button type="button" onclick="deleteQuickNote(${n.id})" class="text-rose-600 hover:underline">حذف</button>
-                                </div>
-                                <button type="button" onclick="convertNoteToTicket(${n.id})" class="text-blue-700 hover:underline">تحويل إلى تذكرة ←</button>
-                            </div>
-                        </div>`).join('');
+                <div class="bg-white border ${n.pinned ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'} rounded-xl p-3 space-y-2">
+                    <div class="flex justify-between items-center text-[10px] text-slate-400">
+                        <span>${n.date}</span>
+                        ${n.pinned ? '<span class="text-amber-700 font-bold">📌 مثبتة</span>' : ''}
+                    </div>
+                    <p class="text-[11px] text-slate-800 leading-relaxed">${n.text}</p>
+                    <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px] font-bold">
+                        <div class="flex gap-2">
+                            <button type="button" onclick="togglePinNote(${n.id})" class="text-amber-700 hover:underline">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
+                            <button type="button" onclick="deleteQuickNote(${n.id})" class="text-rose-600 hover:underline">حذف</button>
+                        </div>
+                        <button type="button" onclick="convertNoteToTicket(${n.id})" class="text-blue-700 hover:underline">تحويل إلى تذكرة ←</button>
+                    </div>
+                </div>`).join('');
         }
 
         handleRequestTypeChange();
