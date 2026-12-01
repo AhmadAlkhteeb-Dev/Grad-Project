@@ -21,41 +21,65 @@ namespace SmartHR_Platform.Controllers
         private readonly AppDbContext _dbContext;
         private readonly PasswordHasher<DbEmployee> _passwordHasher = new();
 
+        // الحسابات الأربعة الأساسية حسب الأدوار
         private static readonly List<AuthenticatedUserSession> _demoUsers = new()
         {
             new AuthenticatedUserSession
             {
                 Identifier = "EMP-001",
-                DisplayName = "أحمد المنصور",
+                DisplayName = "أحمد ",
                 Role = "Admin",
-                Department = "Human Resources"
+                Department = "IT & Security"
             },
             new AuthenticatedUserSession
             {
                 Identifier = "EMP-002",
-                DisplayName = "سارة العلي",
+                DisplayName = "سارة ",
                 Role = "HR",
                 Department = "Human Resources"
             },
             new AuthenticatedUserSession
             {
                 Identifier = "EMP-003",
-                DisplayName = "خالد الزعبي",
+                DisplayName = "خالد ",
                 Role = "Manager",
                 Department = "Sales"
             },
             new AuthenticatedUserSession
             {
                 Identifier = "EMP-004",
-                DisplayName = "عمر الخطيب",
+                DisplayName = "عمر ",
                 Role = "Employee",
                 Department = "Sales"
             }
         };
 
+        // كلمات مرور افتراضية للحسابات الأربعة عند استخدام الوضع التجريبي
+        private static readonly Dictionary<string, string> _demoPasswords = new(StringComparer.OrdinalIgnoreCase)
+        {
+            { "EMP-001", "123456" },
+            { "EMP-002", "123456" },
+            { "EMP-003", "123456" },
+            { "EMP-004", "123456" }
+        };
+
         public AuthService(AppDbContext dbContext)
         {
             _dbContext = dbContext;
+        }
+
+        private string NormalizeRole(string? role)
+        {
+            if (string.IsNullOrWhiteSpace(role))
+                return "Employee";
+
+            return role.Trim().ToLowerInvariant() switch
+            {
+                "admin" or "administrator" or "مدير النظام" => "Admin",
+                "hr" or "human resources" or "موارد بشرية" => "HR",
+                "manager" or "مدير" or "مدير مباشر" => "Manager",
+                _ => "Employee"
+            };
         }
 
         private bool IsValidPassword(DbEmployee employee, string providedPassword)
@@ -101,8 +125,26 @@ namespace SmartHR_Platform.Controllers
                 {
                     Identifier = dbEmployee.EmployeeCode,
                     DisplayName = dbEmployee.FullName,
-                    Role = dbEmployee.Role,
+                    Role = NormalizeRole(dbEmployee.Role),
                     Department = dbEmployee.Department?.DepartmentName ?? "General"
+                };
+            }
+
+            // 2. التحقق من الحسابات التجريبية الأربعة إذا لم يكن المستخدم موجوداً في الداتا بيس
+            var demoUser = _demoUsers.FirstOrDefault(u =>
+                u.Identifier.Equals(normalizedId, StringComparison.OrdinalIgnoreCase) ||
+                u.DisplayName.Equals(normalizedId, StringComparison.OrdinalIgnoreCase));
+
+            if (demoUser != null &&
+                _demoPasswords.TryGetValue(demoUser.Identifier, out var expectedPass) &&
+                password == expectedPass)
+            {
+                return new AuthenticatedUserSession
+                {
+                    Identifier = demoUser.Identifier,
+                    DisplayName = demoUser.DisplayName,
+                    Role = NormalizeRole(demoUser.Role),
+                    Department = demoUser.Department
                 };
             }
 
@@ -125,7 +167,18 @@ namespace SmartHR_Platform.Controllers
                 })
                 .ToList();
 
-            return dbAccounts.Count > 0 ? dbAccounts : _demoUsers;
+            var sourceAccounts = dbAccounts.Count > 0 ? dbAccounts : _demoUsers;
+
+            return sourceAccounts
+                .Select(a => new AuthenticatedUserSession
+                {
+                    Identifier = a.Identifier,
+                    DisplayName = a.DisplayName,
+                    Role = NormalizeRole(a.Role),
+                    Department = a.Department
+                })
+                .Take(4)
+                .ToList();
         }
     }
 }
