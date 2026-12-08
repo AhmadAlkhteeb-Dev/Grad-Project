@@ -27,28 +27,28 @@ namespace SmartHR_Platform.Controllers
             new AuthenticatedUserSession
             {
                 Identifier = "EMP-001",
-                DisplayName = "أحمد ",
+                DisplayName = "أحمد الخطيب",
                 Role = "Admin",
                 Department = "IT & Security"
             },
             new AuthenticatedUserSession
             {
                 Identifier = "EMP-002",
-                DisplayName = "سارة ",
+                DisplayName = "سارة العلي",
                 Role = "HR",
                 Department = "Human Resources"
             },
             new AuthenticatedUserSession
             {
                 Identifier = "EMP-003",
-                DisplayName = "خالد ",
+                DisplayName = "خالد المنصور",
                 Role = "Manager",
                 Department = "Sales"
             },
             new AuthenticatedUserSession
             {
                 Identifier = "EMP-004",
-                DisplayName = "عمر ",
+                DisplayName = "عمر الخطيب",
                 Role = "Employee",
                 Department = "Sales"
             }
@@ -66,6 +66,53 @@ namespace SmartHR_Platform.Controllers
         public AuthService(AppDbContext dbContext)
         {
             _dbContext = dbContext;
+        }
+
+        private static string CleanDisplayName(string? rawName, string fallbackName)
+        {
+            if (string.IsNullOrWhiteSpace(rawName))
+                return fallbackName;
+
+            var cleanedChars = rawName
+                .Where(c =>
+                    !char.IsControl(c) &&
+                    c != '\uFFFD' &&
+                    (char.IsLetterOrDigit(c) || char.IsWhiteSpace(c)))
+                .ToArray();
+
+            var cleaned = string.Join(" ", new string(cleanedChars)
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+            bool hasCorruptedGlyphs = cleaned.Any(c =>
+                !char.IsWhiteSpace(c) &&
+                !char.IsDigit(c) &&
+                !((c >= '\u0600' && c <= '\u06FF') ||
+                  (c >= '\u0750' && c <= '\u077F') ||
+                  (c >= '\u08A0' && c <= '\u08FF') ||
+                  (c >= 'A' && c <= 'Z') ||
+                  (c >= 'a' && c <= 'z')));
+
+            if (string.IsNullOrWhiteSpace(cleaned) || hasCorruptedGlyphs)
+                return fallbackName;
+
+            return cleaned;
+        }
+
+        private static string GetFallbackNameByRoleOrCode(string? role, string? code)
+        {
+            var normalizedCode = (code ?? string.Empty).Trim().ToUpperInvariant();
+            if (normalizedCode == "EMP-001") return "أحمد الخطيب";
+            if (normalizedCode == "EMP-002") return "سارة العلي";
+            if (normalizedCode == "EMP-003") return "خالد المنصور";
+            if (normalizedCode == "EMP-004") return "عمر الخطيب";
+
+            return (role ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "admin" or "administrator" or "مدير النظام" => "مدير النظام",
+                "hr" or "human resources" or "موارد بشرية" => "مسؤول الموارد البشرية",
+                "manager" or "مدير" or "مدير مباشر" => "المدير المباشر",
+                _ => "موظف"
+            };
         }
 
         private string NormalizeRole(string? role)
@@ -87,14 +134,12 @@ namespace SmartHR_Platform.Controllers
             if (string.IsNullOrWhiteSpace(employee.PasswordHash))
                 return false;
 
-            // إذا كان الهاش في الداتا بيس قيمة تجريبية نصية مؤقتة مثل HASH_123456
             if (employee.PasswordHash.StartsWith("HASH_", StringComparison.OrdinalIgnoreCase))
             {
                 var expectedDevPass = employee.PasswordHash["HASH_".Length..];
                 return providedPassword == expectedDevPass || providedPassword == employee.PasswordHash;
             }
 
-            // التحقق القياسي عبر PasswordHasher<Employee>
             var result = _passwordHasher.VerifyHashedPassword(employee, employee.PasswordHash, providedPassword);
             return result is PasswordVerificationResult.Success or PasswordVerificationResult.SuccessRehashNeeded;
         }
@@ -106,7 +151,6 @@ namespace SmartHR_Platform.Controllers
 
             var normalizedId = identifier.Trim();
 
-            // 1. البحث والتحقق من جدول Employees في قاعدة البيانات HR_SmartAnalyticsDB
             var dbEmployee = _dbContext.Employees
                 .AsNoTracking()
                 .Include(e => e.Department)
@@ -121,16 +165,20 @@ namespace SmartHR_Platform.Controllers
                 if (!IsValidPassword(dbEmployee, password))
                     return null;
 
+                var safeName = CleanDisplayName(
+                    dbEmployee.FullName,
+                    GetFallbackNameByRoleOrCode(dbEmployee.Role, dbEmployee.EmployeeCode)
+                );
+
                 return new AuthenticatedUserSession
                 {
                     Identifier = dbEmployee.EmployeeCode,
-                    DisplayName = dbEmployee.FullName,
+                    DisplayName = safeName,
                     Role = NormalizeRole(dbEmployee.Role),
-                    Department = dbEmployee.Department?.DepartmentName ?? "General"
+                    Department = CleanDisplayName(dbEmployee.Department?.DepartmentName, "General")
                 };
             }
 
-            // 2. التحقق من الحسابات التجريبية الأربعة إذا لم يكن المستخدم موجوداً في الداتا بيس
             var demoUser = _demoUsers.FirstOrDefault(u =>
                 u.Identifier.Equals(normalizedId, StringComparison.OrdinalIgnoreCase) ||
                 u.DisplayName.Equals(normalizedId, StringComparison.OrdinalIgnoreCase));
@@ -139,12 +187,17 @@ namespace SmartHR_Platform.Controllers
                 _demoPasswords.TryGetValue(demoUser.Identifier, out var expectedPass) &&
                 password == expectedPass)
             {
+                var safeName = CleanDisplayName(
+                    demoUser.DisplayName,
+                    GetFallbackNameByRoleOrCode(demoUser.Role, demoUser.Identifier)
+                );
+
                 return new AuthenticatedUserSession
                 {
                     Identifier = demoUser.Identifier,
-                    DisplayName = demoUser.DisplayName,
+                    DisplayName = safeName,
                     Role = NormalizeRole(demoUser.Role),
-                    Department = demoUser.Department
+                    Department = CleanDisplayName(demoUser.Department, "General")
                 };
             }
 
@@ -170,12 +223,16 @@ namespace SmartHR_Platform.Controllers
             var sourceAccounts = dbAccounts.Count > 0 ? dbAccounts : _demoUsers;
 
             return sourceAccounts
-                .Select(a => new AuthenticatedUserSession
+                .Select(a =>
                 {
-                    Identifier = a.Identifier,
-                    DisplayName = a.DisplayName,
-                    Role = NormalizeRole(a.Role),
-                    Department = a.Department
+                    var normalizedRole = NormalizeRole(a.Role);
+                    return new AuthenticatedUserSession
+                    {
+                        Identifier = a.Identifier,
+                        DisplayName = CleanDisplayName(a.DisplayName, GetFallbackNameByRoleOrCode(normalizedRole, a.Identifier)),
+                        Role = normalizedRole,
+                        Department = CleanDisplayName(a.Department, "General")
+                    };
                 })
                 .Take(4)
                 .ToList();

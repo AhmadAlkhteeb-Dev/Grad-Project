@@ -3,7 +3,16 @@
     var supportTickets = ViewBag.SupportTickets as List<SmartHR_Platform.Controllers.SupportTicketItem> ?? new();
     Layout = null;
     string currentRole = ViewBag.CurrentRole ?? "Employee";
-    string currentEmployeeName = ViewBag.CurrentEmployeeName ?? "سارة العلي";
+    string rawEmployeeName = ViewBag.CurrentEmployeeName ?? "سارة العلي";
+    string currentEmployeeName = new string(
+        rawEmployeeName
+            .Where(c => !char.IsControl(c) && c != '\uFFFD')
+            .ToArray()
+    ).Trim();
+    if (string.IsNullOrWhiteSpace(currentEmployeeName))
+    {
+        currentEmployeeName = currentRole == "Admin" ? "مدير النظام" : "مستخدم النظام";
+    }
     bool canViewCompanyAnalytics = ViewBag.CanViewCompanyAnalytics ?? false;
     bool canViewAuditTrail = ViewBag.CanViewAuditTrail ?? false;
 
@@ -66,6 +75,7 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>لوحة التحكم | SmartHR Enterprise</title>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -121,13 +131,13 @@
                 </div>
             </div>
 
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5 space-y-2 text-xs">
-                <div class="flex items-center justify-between">
-                    <span class="text-slate-500 font-semibold">المستخدم:</span>
-                    <span class="font-extrabold text-slate-900">@currentEmployeeName</span>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5 space-y-2.5 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-slate-500 font-semibold shrink-0">المستخدم:</span>
+                    <span class="font-extrabold text-slate-900 truncate" title="@currentEmployeeName">@currentEmployeeName</span>
                 </div>
-                <div class="flex items-center justify-between">
-                    <span class="text-slate-500 font-semibold">الدور المعتمد:</span>
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-slate-500 font-semibold shrink-0">الدور المعتمد:</span>
                     <span class="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-extrabold text-[11px]">@currentRole</span>
                 </div>
             </div>
@@ -167,13 +177,13 @@
                     @(currentRole == "Employee" ? $"بوابة الموظف ({currentEmployeeName}) — الخدمات الذاتية والطلبات" :
                                         currentRole == "Manager" ? "لوحة المدير المباشر — مراجعة طلبات الفريق" :
                                         currentRole == "HR" ? "إدارة الموارد البشرية — مؤشرات الشركة والتقارير" :
-                                        "مدير النظام — سجل التدقيق الأمني (Audit Trail)")
+                                        "مدير النظام — إدارة التذاكر وسجل التدقيق الأمني (Audit Trail)")
                 </h2>
                 <p class="text-xs text-slate-500 mt-1">
                     @(currentRole == "Employee" ? "تقديم الإجازات، السلف، أذونات الخروج، ومتابعة مسار الطلبات وتقييم الأداء الشخصي." :
                                         currentRole == "Manager" ? "متابعة طلبات الفريق، التحقق من تعارض الإجازات، والموافقة الفردية أو الجماعية." :
                                         currentRole == "HR" ? "تحليلات استقرار الكفاءات، التقارير التنفيذية، والبلاغات السرية." :
-                                        "مراقبة حركات النظام والصلاحيات وسجل التدقيق.")
+                                        "مراجعة تذاكر الصلاحيات والتشغيل، ومراقبة حركات النظام وسجل التدقيق.")
                 </p>
             </div>
 
@@ -855,6 +865,121 @@
         <!-- ==================== 4. مدير النظام ==================== -->
         @if (currentRole == "Admin" && canViewAuditTrail)
         {
+            <!-- شريط تنقل سريع بين قسمي الأدمن -->
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 mb-6">
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="scrollToAdminSection('adminTicketsSection')" class="px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-bold hover:bg-blue-800 transition">
+                        تذاكر الصلاحيات والتشغيل (<span id="adminTicketQuickCount">@supportTickets.Count</span>)
+                    </button>
+                    <button type="button" onclick="scrollToAdminSection('auditSection')" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold hover:bg-slate-200 transition">
+                        سجل التدقيق الأمني (Audit Trail)
+                    </button>
+                </div>
+                <span class="text-[11px] text-slate-500 font-semibold">إجراءات الأدمن تُحفظ مباشرة في النظام وتُوثّق في سجل التدقيق.</span>
+            </div>
+
+            <!-- إدارة التذاكر وطلبات الصلاحيات -->
+            <div id="adminTicketsSection" class="panel p-6 rounded-2xl mb-6">
+                <div class="flex flex-wrap justify-between items-center gap-3 mb-4 pb-3 border-b border-slate-100">
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900">إدارة تذاكر الدعم وطلبات الصلاحيات</h3>
+                        <p class="text-xs text-slate-500">قبول أو رفض التذاكر مع إرفاق السبب، ومتابعة سجل حالة وتاريخ كل تذكرة.</p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-extrabold">
+                        إجمالي التذاكر: <span id="adminTicketTotalCount">@supportTickets.Count</span>
+                    </span>
+                </div>
+
+                <div id="adminTicketsList" class="space-y-3.5 mb-6">
+                    @if (!supportTickets.Any())
+                    {
+                        <p id="adminNoTicketsMsg" class="text-xs text-slate-400 text-center py-6">لا توجد تذاكر مسجلة حالياً.</p>
+                    }
+                    @foreach (var t in supportTickets)
+                    {
+                        string safeId = t.TicketNo.Replace("-", "_");
+                        bool isAccepted = t.Status == "مقبولة";
+                        bool isRejected = t.Status == "مرفوضة";
+
+                        <div id="admin-ticket-card-@safeId" class="card-item p-4 rounded-2xl border-r-4 @(isAccepted ? "border-r-emerald-600" : isRejected ? "border-r-rose-600" : "border-r-blue-600")">
+                            <div class="flex flex-wrap justify-between items-start gap-4">
+                                <div class="flex-1 min-w-[260px] space-y-1.5">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="text-xs font-black text-blue-700">@t.TicketNo</span>
+                                        <span class="px-2.5 py-0.5 rounded-lg bg-slate-200/80 text-slate-800 text-[11px] font-bold">@t.Category</span>
+                                        <span class="px-2.5 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">الأولوية: @t.Priority</span>
+                                        <span id="admin-ticket-badge-@safeId" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold @(isAccepted ? "bg-emerald-100 text-emerald-800" : isRejected ? "bg-rose-100 text-rose-800" : "bg-blue-100 text-blue-800")">@t.Status</span>
+                                        <span class="text-[11px] text-slate-400">@t.CreatedAtText</span>
+                                    </div>
+                                    <p class="text-xs text-slate-800 bg-white p-3 rounded-xl border border-slate-200 leading-relaxed">@t.Summary</p>
+                                    <div id="admin-ticket-reason-box-@safeId" class="@(string.IsNullOrWhiteSpace(t.DecisionReason) ? "hidden" : "") bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px] text-slate-700">
+                                        @if (!string.IsNullOrWhiteSpace(t.DecisionReason))
+                                        {
+                                            <strong>@(isAccepted ? "سبب القبول:" : "سبب الرفض:")</strong> 
+                                            @t.DecisionReason
+                                            <span class="text-slate-400">(@t.DecisionAtText)</span>
+                                        }
+                                    </div>
+                                </div>
+
+                                <div id="admin-ticket-actions-@safeId" class="w-full md:w-80 bg-white p-3.5 rounded-xl border border-slate-200 space-y-2">
+                                    <label class="block text-[11px] font-bold text-slate-700">
+                                        سبب القبول أو الرفض <span class="text-rose-600">(إجباري عند الرفض)</span>
+                                    </label>
+                                    <input type="text" id="ticket-reason-@safeId" value="@(t.DecisionReason ?? "")" placeholder="مثال: تم اعتماد رفع الصلاحية / سبب الرفض..." class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs text-slate-900 outline-none focus:border-blue-600" />
+                                    <p id="ticket-reason-error-@safeId" class="hidden text-[11px] text-rose-600 font-bold">⚠️ يرجى إدخال سبب الرفض قبل اتخاذ القرار.</p>
+                                    <div class="grid grid-cols-2 gap-2 pt-1">
+                                        <button type="button" onclick='decideAdminTicket(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(t.TicketNo)), "@safeId", true)' class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 rounded-lg text-xs transition">
+                                            قبول التذكرة ✓
+                                        </button>
+                                        <button type="button" onclick='decideAdminTicket(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(t.TicketNo)), "@safeId", false)' class="bg-rose-600 hover:bg-rose-700 text-white font-bold py-2 rounded-lg text-xs transition">
+                                            رفض التذكرة ✕
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <!-- سجل التذاكر (التاريخ والحالة: مقبولة / مرفوضة / قيد المعالجة) -->
+                <div class="pt-4 border-t border-slate-200">
+                    <h4 class="text-xs font-extrabold text-slate-800 mb-3">سجل التذاكر (التاريخ والحالة)</h4>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-right border-collapse text-xs">
+                            <thead>
+                                <tr class="border-b border-slate-200 text-slate-500 bg-slate-50/70">
+                                    <th class="py-2.5 px-3 font-bold">رقم التذكرة</th>
+                                    <th class="py-2.5 px-3 font-bold">النوع</th>
+                                    <th class="py-2.5 px-3 font-bold">الوصف</th>
+                                    <th class="py-2.5 px-3 font-bold">تاريخ التذكرة / القرار</th>
+                                    <th class="py-2.5 px-3 font-bold">الحالة</th>
+                                    <th class="py-2.5 px-3 font-bold">السبب / الملاحظة</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminTicketsHistoryBody" class="divide-y divide-slate-100">
+                                @foreach (var t in supportTickets)
+                                {
+                                    string safeId = t.TicketNo.Replace("-", "_");
+                                    bool isAccepted = t.Status == "مقبولة";
+                                    bool isRejected = t.Status == "مرفوضة";
+                                    <tr id="ticket-hist-row-@safeId" class="hover:bg-slate-50">
+                                        <td class="py-2.5 px-3 font-extrabold text-blue-700">@t.TicketNo</td>
+                                        <td class="py-2.5 px-3 font-bold text-slate-800">@t.Category</td>
+                                        <td class="py-2.5 px-3 text-slate-700">@t.Summary</td>
+                                        <td id="ticket-hist-date-@safeId" class="py-2.5 px-3 text-slate-500">@(t.DecisionAtText ?? t.CreatedAtText)</td>
+                                        <td class="py-2.5 px-3">
+                                            <span id="ticket-hist-status-@safeId" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold @(isAccepted ? "bg-emerald-100 text-emerald-800" : isRejected ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800")">@t.Status</span>
+                                        </td>
+                                        <td id="ticket-hist-reason-@safeId" class="py-2.5 px-3 text-slate-600">@(t.DecisionReason ?? "—")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
             <div id="auditSection" class="panel p-6 rounded-2xl mb-8">
                 <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
                     <div>
@@ -1176,6 +1301,10 @@
         const activeRoleForUtility = '@currentRole';
         let toastTimer = undefined;
 
+        function scrollToAdminSection(sectionId) {
+            document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
         function getAntiForgeryToken() {
             const el = document.querySelector('#antiForgeryTokenForm input[name="__RequestVerificationToken"]');
             return el instanceof HTMLInputElement ? el.value : '';
@@ -1196,6 +1325,114 @@
             toastTimer = setTimeout(() => {
                 toast.classList.add('hidden');
             }, 3500);
+        }
+
+        function appendAuditRowLive(actionText, performedBy, detailsText, timeText) {
+            const body = document.getElementById('auditTableBody');
+            if (!body) return;
+            const nextId = body.querySelectorAll('.audit-row').length + 1;
+            const row = document.createElement('tr');
+            row.className = 'audit-row hover:bg-slate-50';
+            row.setAttribute('data-search', `${actionText} ${performedBy} ${detailsText}`);
+            row.innerHTML = `
+                        <td class="py-3 px-4 font-extrabold text-blue-700">#${nextId}</td>
+                        <td class="py-3 px-4 text-slate-900 font-bold">${actionText}</td>
+                        <td class="py-3 px-4 text-slate-700">${performedBy}</td>
+                        <td class="py-3 px-4 text-slate-600">${detailsText}</td>
+                        <td class="py-3 px-4 text-slate-400">${timeText}</td>`;
+            body.prepend(row);
+        }
+
+        async function decideAdminTicket(ticketNo, safeId, isApproved) {
+            const reasonInputEl = document.getElementById('ticket-reason-' + safeId);
+            const reasonInput = reasonInputEl instanceof HTMLInputElement ? reasonInputEl : null;
+            const errorEl = document.getElementById('ticket-reason-error-' + safeId);
+            const reasonVal = reasonInput ? reasonInput.value.trim() : '';
+
+            if (!isApproved && !reasonVal) {
+                if (errorEl) errorEl.classList.remove('hidden');
+                if (reasonInput) {
+                    reasonInput.classList.add('border-rose-500');
+                    reasonInput.focus();
+                }
+                showLiveToast('يرجى إدخال سبب الرفض قبل رفض التذكرة.', true);
+                return;
+            }
+
+            if (errorEl) errorEl.classList.add('hidden');
+            if (reasonInput) reasonInput.classList.remove('border-rose-500');
+
+            const body = new URLSearchParams();
+            body.append('ticketNo', ticketNo);
+            body.append('isApproved', String(isApproved));
+            body.append('reason', reasonVal);
+            body.append('__RequestVerificationToken', getAntiForgeryToken());
+
+            const res = await fetch('/Dashboard/DecideSupportTicket', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                    'RequestVerificationToken': getAntiForgeryToken()
+                },
+                body: body.toString()
+            });
+
+            const data = await res.json();
+            if (!data.success || !data.ticket) {
+                showLiveToast(data.message || 'تعذر حفظ قرار التذكرة.', true);
+                return;
+            }
+
+            const t = data.ticket;
+            const statusLabel = t.status;
+            const finalReason = t.decisionReason || '';
+            const decisionTime = t.decisionAtText || '';
+            const isAccepted = statusLabel === 'مقبولة';
+
+            const card = document.getElementById('admin-ticket-card-' + safeId);
+            if (card) {
+                card.classList.remove('border-r-blue-600', 'border-r-emerald-600', 'border-r-rose-600');
+                card.classList.add(isAccepted ? 'border-r-emerald-600' : 'border-r-rose-600');
+            }
+
+            const badge = document.getElementById('admin-ticket-badge-' + safeId);
+            if (badge instanceof HTMLElement) {
+                badge.innerText = statusLabel;
+                badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ' +
+                    (isAccepted ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800');
+            }
+
+            const reasonBox = document.getElementById('admin-ticket-reason-box-' + safeId);
+            if (reasonBox instanceof HTMLElement) {
+                reasonBox.classList.remove('hidden');
+                reasonBox.innerHTML = `<strong>${isAccepted ? 'سبب القبول:' : 'سبب الرفض:'}</strong> ${finalReason} <span class="text-slate-400">(${decisionTime})</span>`;
+            }
+
+            const histStatus = document.getElementById('ticket-hist-status-' + safeId);
+            if (histStatus instanceof HTMLElement) {
+                histStatus.innerText = statusLabel;
+                histStatus.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ' +
+                    (isAccepted ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800');
+            }
+
+            const histDate = document.getElementById('ticket-hist-date-' + safeId);
+            if (histDate instanceof HTMLElement) {
+                histDate.innerText = decisionTime;
+            }
+
+            const histReason = document.getElementById('ticket-hist-reason-' + safeId);
+            if (histReason instanceof HTMLElement) {
+                histReason.innerText = finalReason;
+            }
+
+            appendAuditRowLive(
+                isAccepted ? 'قبول تذكرة دعم/صلاحيات' : 'رفض تذكرة دعم/صلاحيات',
+                activeRoleForUtility,
+                `${t.ticketNo} — الحالة: ${statusLabel} — السبب: ${finalReason}`,
+                decisionTime
+            );
+
+            showLiveToast(`تم حفظ قرار التذكرة ${t.ticketNo} (${statusLabel}).`);
         }
 
         function syncCounters(pending, approved, rejected) {
@@ -1225,14 +1462,14 @@
             const badgeClass = isRej ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800';
 
             const html = `
-                <div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1">
-                    <div class="flex justify-between items-center">
-                        <span class="font-extrabold text-slate-900">#${reqId} — ${empName}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${decisionLabel}</span>
-                    </div>
-                    <p class="text-slate-600 text-[11px]">${note}</p>
-                    <p class="text-[10px] text-slate-400 text-left">${timeText}</p>
-                </div>`;
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1">
+                            <div class="flex justify-between items-center">
+                                <span class="font-extrabold text-slate-900">#${reqId} — ${empName}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${decisionLabel}</span>
+                            </div>
+                            <p class="text-slate-600 text-[11px]">${note}</p>
+                            <p class="text-[10px] text-slate-400 text-left">${timeText}</p>
+                        </div>`;
             list.insertAdjacentHTML('afterbegin', html);
         }
 
@@ -1298,10 +1535,10 @@
             const actionBox = document.getElementById('req-action-box-' + id);
             if (actionBox) {
                 actionBox.innerHTML = `
-                    <div class="text-xs space-y-1">
-                        <p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${data.status}</p>
-                        <p class="text-slate-600">${data.note}</p>
-                    </div>`;
+                            <div class="text-xs space-y-1">
+                                <p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${data.status}</p>
+                                <p class="text-slate-600">${data.note}</p>
+                            </div>`;
             }
 
             const notifItem = document.getElementById('notif-item-' + id);
@@ -1380,10 +1617,10 @@
                 const actionBox = document.getElementById('req-action-box-' + item.id);
                 if (actionBox) {
                     actionBox.innerHTML = `
-                        <div class="text-xs space-y-1">
-                            <p class="font-bold text-emerald-700">الحالة: Approved</p>
-                            <p class="text-slate-600">${item.note}</p>
-                        </div>`;
+                                <div class="text-xs space-y-1">
+                                    <p class="font-bold text-emerald-700">الحالة: Approved</p>
+                                    <p class="text-slate-600">${item.note}</p>
+                                </div>`;
                 }
 
                 const notifItem = document.getElementById('notif-item-' + item.id);
@@ -1667,17 +1904,17 @@
             const t = data.ticket;
             const list = document.getElementById('ticketsListContainer');
             list?.insertAdjacentHTML('afterbegin', `
-                <div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1">
-                    <div class="flex items-center justify-between">
-                        <span class="font-extrabold text-blue-700">${t.ticketNo} — ${t.category}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${t.status}</span>
-                    </div>
-                    <p class="text-slate-700 text-[11px]">${t.summary}</p>
-                    <div class="flex justify-between text-[10px] text-slate-400">
-                        <span>الأولوية: ${t.priority}</span>
-                        <span>${t.createdAtText}</span>
-                    </div>
-                </div>`);
+                        <div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1">
+                            <div class="flex items-center justify-between">
+                                <span class="font-extrabold text-blue-700">${t.ticketNo} — ${t.category}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${t.status}</span>
+                            </div>
+                            <p class="text-slate-700 text-[11px]">${t.summary}</p>
+                            <div class="flex justify-between text-[10px] text-slate-400">
+                                <span>الأولوية: ${t.priority}</span>
+                                <span>${t.createdAtText}</span>
+                            </div>
+                        </div>`);
 
             if (!overrideDesc && descEl instanceof HTMLTextAreaElement) descEl.value = '';
             showLiveToast(`تم فتح التذكرة ${t.ticketNo} بنجاح.`);
@@ -1700,7 +1937,7 @@
 
             const chatBox = document.getElementById('assistantChatBox');
             chatBox?.insertAdjacentHTML('beforeend', `
-                <div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${prompt}</div>`);
+                        <div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${prompt}</div>`);
 
             let reply = '';
             if (prompt.includes('الأمنية') || prompt.includes('التدقيق')) {
@@ -1715,7 +1952,7 @@
 
             lastAssistantReply = reply;
             chatBox?.insertAdjacentHTML('beforeend', `
-                <div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6 leading-relaxed">${reply}</div>`);
+                        <div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6 leading-relaxed">${reply}</div>`);
             if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
         }
 
@@ -1855,20 +2092,20 @@
             }
 
             container.innerHTML = notes.map((n) => `
-                <div class="bg-white border ${n.pinned ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'} rounded-xl p-3 space-y-2">
-                    <div class="flex justify-between items-center text-[10px] text-slate-400">
-                        <span>${n.date}</span>
-                        ${n.pinned ? '<span class="text-amber-700 font-bold">📌 مثبتة</span>' : ''}
-                    </div>
-                    <p class="text-[11px] text-slate-800 leading-relaxed">${n.text}</p>
-                    <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px] font-bold">
-                        <div class="flex gap-2">
-                            <button type="button" onclick="togglePinNote(${n.id})" class="text-amber-700 hover:underline">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
-                            <button type="button" onclick="deleteQuickNote(${n.id})" class="text-rose-600 hover:underline">حذف</button>
-                        </div>
-                        <button type="button" onclick="convertNoteToTicket(${n.id})" class="text-blue-700 hover:underline">تحويل إلى تذكرة ←</button>
-                    </div>
-                </div>`).join('');
+                        <div class="bg-white border ${n.pinned ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'} rounded-xl p-3 space-y-2">
+                            <div class="flex justify-between items-center text-[10px] text-slate-400">
+                                <span>${n.date}</span>
+                                ${n.pinned ? '<span class="text-amber-700 font-bold">📌 مثبتة</span>' : ''}
+                            </div>
+                            <p class="text-[11px] text-slate-800 leading-relaxed">${n.text}</p>
+                            <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px] font-bold">
+                                <div class="flex gap-2">
+                                    <button type="button" onclick="togglePinNote(${n.id})" class="text-amber-700 hover:underline">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
+                                    <button type="button" onclick="deleteQuickNote(${n.id})" class="text-rose-600 hover:underline">حذف</button>
+                                </div>
+                                <button type="button" onclick="convertNoteToTicket(${n.id})" class="text-blue-700 hover:underline">تحويل إلى تذكرة ←</button>
+                            </div>
+                        </div>`).join('');
         }
 
         handleRequestTypeChange();

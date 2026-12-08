@@ -35,7 +35,9 @@ namespace SmartHR_Platform.Controllers
         string Priority,
         string Summary,
         string Status,
-        string CreatedAtText
+        string CreatedAtText,
+        string? DecisionReason = null,
+        string? DecisionAtText = null
     );
 
     public record DepartmentStabilityItem(
@@ -86,6 +88,7 @@ namespace SmartHR_Platform.Controllers
         (bool Success, string Message, object? Payload) DecideRequest(int id, bool isApproved, string? managerNote);
         (bool Success, string Message, object? Payload) BulkApprove(BulkApproveRequest? payload);
         (bool Success, string Message, SupportTicketItem? Ticket) SubmitSupportTicket(string? category, string? priority, string? description, string? queryEmployeeName, string? identityName);
+        (bool Success, string Message, SupportTicketItem? Ticket) DecideSupportTicket(string? ticketNo, bool isApproved, string? reason, string? performedBy);
         byte[] BuildExecutiveReportBytes();
     }
 
@@ -711,6 +714,57 @@ namespace SmartHR_Platform.Controllers
             }
         }
 
+        public (bool Success, string Message, SupportTicketItem? Ticket) DecideSupportTicket(string? ticketNo, bool isApproved, string? reason, string? performedBy)
+        {
+            if (string.IsNullOrWhiteSpace(ticketNo))
+            {
+                return (false, "رقم التذكرة غير صالح.", null);
+            }
+
+            if (!isApproved && string.IsNullOrWhiteSpace(reason))
+            {
+                return (false, "يرجى إدخال سبب الرفض قبل رفض التذكرة.", null);
+            }
+
+            lock (_syncLock)
+            {
+                int idx = _supportTickets.FindIndex(t => string.Equals(t.TicketNo, ticketNo.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (idx < 0)
+                {
+                    return (false, "التذكرة غير موجودة.", null);
+                }
+
+                var existing = _supportTickets[idx];
+                string finalReason = string.IsNullOrWhiteSpace(reason)
+                    ? (isApproved ? "تمت الموافقة وتنفيذ الطلب من مدير النظام." : "تم الرفض.")
+                    : reason.Trim();
+
+                string newStatus = isApproved ? "مقبولة" : "مرفوضة";
+                string decisionTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+
+                var updatedTicket = existing with
+                {
+                    Status = newStatus,
+                    DecisionReason = finalReason,
+                    DecisionAtText = decisionTime
+                };
+
+                _supportTickets[idx] = updatedTicket;
+
+                string actor = string.IsNullOrWhiteSpace(performedBy) ? "Admin" : performedBy.Trim();
+                _auditLogs.Insert(0, new AuditLogEntry
+                {
+                    Id = GetNextAuditIdLocked(),
+                    Action = isApproved ? "قبول تذكرة دعم/صلاحيات" : "رفض تذكرة دعم/صلاحيات",
+                    PerformedBy = actor,
+                    Timestamp = DateTime.Now,
+                    Details = $"{updatedTicket.TicketNo} — الحالة: {newStatus} — السبب: {finalReason}"
+                });
+
+                return (true, "تم حفظ قرار التذكرة بنجاح.", updatedTicket);
+            }
+        }
+
         public byte[] BuildExecutiveReportBytes()
         {
             var totalRequests = _dbContext.EmployeeRequests.Count();
@@ -747,6 +801,13 @@ namespace SmartHR_Platform.Controllers
 
         private bool IsAjaxRequest() => Request.Headers["X-Requested-With"] == "XMLHttpRequest";
 
+        private void ApplyNoCacheHeaders()
+        {
+            Response.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+            Response.Headers["Pragma"] = "no-cache";
+            Response.Headers["Expires"] = "0";
+        }
+
         private (bool IsAuthenticated, string Role, string UserName) GetSessionUser()
         {
             var role = HttpContext.Session.GetString("SmartHR_Role");
@@ -772,6 +833,8 @@ namespace SmartHR_Platform.Controllers
         [HttpGet]
         public IActionResult Login()
         {
+            ApplyNoCacheHeaders();
+
             var session = GetSessionUser();
             if (session.IsAuthenticated)
             {
@@ -786,6 +849,8 @@ namespace SmartHR_Platform.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult Login(LoginViewModel model)
         {
+            ApplyNoCacheHeaders();
+
             if (!ModelState.IsValid)
             {
                 ViewBag.DemoAccounts = _authService.GetDemoAccounts();
@@ -810,12 +875,18 @@ namespace SmartHR_Platform.Controllers
 
         public IActionResult Logout()
         {
+            ApplyNoCacheHeaders();
+            HttpContext.Session.Remove("SmartHR_Role");
+            HttpContext.Session.Remove("SmartHR_UserName");
+            HttpContext.Session.Remove("SmartHR_Identifier");
             HttpContext.Session.Clear();
             return RedirectToAction("Login");
         }
 
         public IActionResult Index()
         {
+            ApplyNoCacheHeaders();
+
             var session = GetSessionUser();
             if (!session.IsAuthenticated)
             {
@@ -963,6 +1034,24 @@ namespace SmartHR_Platform.Controllers
                 User.Identity?.Name
             );
 
+            if (!result.Success)
+                return Json(new { success = false, message = result.Message });
+
+            return Json(new { success = true, ticket = result.Ticket });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult DecideSupportTicket(string? ticketNo, bool isApproved, string? reason)
+        {
+            var session = GetSessionUser();
+            if (!session.IsAuthenticated)
+                return Json(new { success = false, message = "انتهت الجلسة، يرجى تسجيل الدخول." });
+
+            if (!HasRole("Admin"))
+                return Json(new { success = false, message = "هذه العملية مخصصة لمدير النظام فقط." });
+
+            var result = _dashboardService.DecideSupportTicket(ticketNo, isApproved, reason, session.UserName);
             if (!result.Success)
                 return Json(new { success = false, message = result.Message });
 

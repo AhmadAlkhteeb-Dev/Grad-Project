@@ -3,12 +3,50 @@
     Layout = null;
     var demoAccounts = ViewBag.DemoAccounts as IReadOnlyList<SmartHR_Platform.Models.AuthenticatedUserSession>
                        ?? Array.Empty<SmartHR_Platform.Models.AuthenticatedUserSession>();
+
+    string FormatAccountName(SmartHR_Platform.Models.AuthenticatedUserSession acc)
+    {
+        if (!string.IsNullOrWhiteSpace(acc.DisplayName))
+        {
+            var cleaned = new string(acc.DisplayName
+                .Where(c => !char.IsControl(c) && c != '\uFFFD')
+                .ToArray()).Trim();
+
+            bool hasWeirdGlyphs = cleaned.Any(c =>
+                !char.IsWhiteSpace(c) &&
+                !char.IsDigit(c) &&
+                !((c >= '\u0600' && c <= '\u06FF') ||
+                  (c >= '\u0750' && c <= '\u077F') ||
+                  (c >= '\u08A0' && c <= '\u08FF') ||
+                  (c >= 'A' && c <= 'Z') ||
+                  (c >= 'a' && c <= 'z')));
+
+            if (!string.IsNullOrWhiteSpace(cleaned) && !hasWeirdGlyphs)
+                return cleaned;
+        }
+
+        return (acc.Identifier ?? string.Empty).Trim().ToUpperInvariant() switch
+        {
+            "EMP-001" => "أحمد الخطيب",
+            "EMP-002" => "سارة العلي",
+            "EMP-003" => "خالد المنصور",
+            "EMP-004" => "عمر الخطيب",
+            _ => (acc.Role ?? "") switch
+            {
+                "Admin" => "مدير النظام",
+                "HR" => "مسؤول الموارد البشرية",
+                "Manager" => "المدير المباشر",
+                _ => "موظف"
+            }
+        };
+    }
 }
 
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>تسجيل الدخول | SmartHR Enterprise</title>
 
@@ -218,6 +256,7 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             @foreach (var acc in demoAccounts)
                             {
+                                var displayName = FormatAccountName(acc);
                                 var badgeStyle = acc.Role switch
                                 {
                                     "Employee" => "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100",
@@ -230,7 +269,7 @@
                                         onclick="fillDemo('@acc.Identifier', '123456')"
                                         class="flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-right transition @badgeStyle">
                                     <div>
-                                        <p class="text-xs font-black">@acc.DisplayName</p>
+                                        <p class="text-xs font-black">@displayName</p>
                                         <p class="text-[10px] opacity-75 font-bold">@acc.Identifier</p>
                                     </div>
                                     <span class="text-[10px] font-black px-2 py-0.5 rounded-md bg-white/80">
