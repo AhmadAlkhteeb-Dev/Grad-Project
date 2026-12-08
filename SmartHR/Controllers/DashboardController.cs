@@ -131,19 +131,93 @@ namespace SmartHR_Platform.Controllers
         private static int GetNextAuditIdLocked() =>
             _auditLogs.Count > 0 ? _auditLogs.Max(a => a.Id) + 1 : 1;
 
+        private static string TryRepairUtf8Latin1Mojibake(string text)
+        {
+            try
+            {
+                var latin1 = Encoding.GetEncoding("ISO-8859-1");
+                bool hasArabicBefore = text.Any(c => c is >= '\u0600' and <= '\u06FF');
+                if (hasArabicBefore)
+                    return text;
+
+                byte[] rawBytes = latin1.GetBytes(text);
+                string decoded = Encoding.UTF8.GetString(rawBytes);
+                bool hasArabicAfter = decoded.Any(c => c is >= '\u0600' and <= '\u06FF');
+                if (hasArabicAfter && !decoded.Contains('\uFFFD'))
+                    return decoded;
+            }
+            catch
+            {
+                // تجاهل في حال عدم إمكانية فك الترميز
+            }
+
+            return text;
+        }
+
+        private static bool LooksCorruptedArabic(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return true;
+
+            // رموز ترميز تالفة معروفة أو علامات استبدال
+            if (text.Contains("مŠ") || text.Contains("م\u0640") || text.Contains('\uFFFD') || text.Contains("؟") && text.Contains("م"))
+                return true;
+
+            // مقاطع غير مألوفة ناتجة عن خلل ترميز العربية
+            string[] badFragments = ["نؤم", "ءنŠم", "ءن", "ؤم", "Š", "050050", "0050"];
+            if (badFragments.Any(f => text.Contains(f, StringComparison.OrdinalIgnoreCase)))
+                return true;
+
+            // تكرار مفرط لحرف الميم أو "050" أو النقاط
+            if (text.Count(c => c == 'م') >= 4 && (text.Contains('…') || text.Contains("...")))
+                return true;
+
+            int zeroFiftyCount = 0;
+            int idx = 0;
+            while ((idx = text.IndexOf("050", idx, StringComparison.Ordinal)) != -1)
+            {
+                zeroFiftyCount++;
+                idx += 3;
+            }
+
+            if (zeroFiftyCount >= 2)
+                return true;
+
+            // إذا كان النص يحتوي على حروف عربية ولكنه يتضمن رموزاً غير عربية شاذة متناثرة
+            bool hasArabic = text.Any(c => c is >= '\u0600' and <= '\u06FF');
+            if (hasArabic)
+            {
+                int weirdChars = text.Count(c =>
+                    !(c is >= '\u0600' and <= '\u06FF') &&
+                    !(c is >= '0' and <= '9') &&
+                    !char.IsWhiteSpace(c) &&
+                    c is not ('-' or '_' or '.' or ',' or '،' or ':' or '/' or '(' or ')' or '%' or '+' or '—' or '•'));
+
+                if (weirdChars >= 2)
+                    return true;
+            }
+
+            return false;
+        }
+
         private static string SanitizeText(string? input, string fallback = "")
         {
             if (string.IsNullOrWhiteSpace(input))
                 return fallback;
 
+            string repaired = TryRepairUtf8Latin1Mojibake(input);
+
             string cleaned = new string(
-                input
+                repaired
                     .Normalize(NormalizationForm.FormC)
                     .Where(c => !char.IsControl(c) && c != '\uFFFD')
                     .ToArray()
             ).Trim();
 
-            return string.IsNullOrWhiteSpace(cleaned) ? fallback : cleaned;
+            if (string.IsNullOrWhiteSpace(cleaned) || LooksCorruptedArabic(cleaned))
+                return fallback;
+
+            return cleaned;
         }
 
         private static double NormalizeRiskPercent(double rawValue)
@@ -199,7 +273,7 @@ namespace SmartHR_Platform.Controllers
             bool isAnon = dbReq.RequestType is "AnonymousReport" || dbReq.EmployeeId == null;
             string empName = isAnon
                 ? "موظف مجهول (سري)"
-                : SanitizeText(dbReq.Employee?.FullName, "موظف");
+                : SanitizeText(dbReq.Employee?.FullName, $"موظف #{dbReq.EmployeeId}");
 
             string deptName = isAnon
                 ? "قسم محمي"
@@ -217,13 +291,17 @@ namespace SmartHR_Platform.Controllers
                         : $"{combinedNote} | HR: {dbReq.HRStatus}";
             }
 
+            string defaultDetails = isAnon
+                ? "بلاغ سري مسجل للمراجعة من قبل الموارد البشرية."
+                : "طلب إداري يحتاج إلى مراجعة ومتابعة.";
+
             return new EmployeeRequest
             {
                 Id = dbReq.RequestId,
                 EmployeeName = empName,
                 Department = deptName,
                 Type = MapDbTypeToUiType(dbReq.RequestType),
-                Details = SanitizeText(dbReq.Description ?? dbReq.Title, "بلاغ/طلب بدون تفاصيل نصية"),
+                Details = SanitizeText(dbReq.Description ?? dbReq.Title, defaultDetails),
                 StartDate = dbReq.StartDate,
                 EndDate = dbReq.EndDate,
                 ExitTime = dbReq.ExitTime?.ToString(@"hh\:mm"),
@@ -309,7 +387,7 @@ namespace SmartHR_Platform.Controllers
                         dept.DepartmentId,
                         deptName,
                         "—",
-                        "يحتاج متابعة",
+                        "لا توجد بيانات",
                         "لا توجد تنبؤات خطر حديثة مسجلة لهذا القسم"
                     ));
                 }
@@ -416,11 +494,11 @@ namespace SmartHR_Platform.Controllers
 
                     string note = string.IsNullOrWhiteSpace(r.ManagerNote)
                         ? $"المدير: {r.ManagerStatus} | HR: {r.HRStatus}"
-                        : SanitizeText(r.ManagerNote, string.Empty);
+                        : SanitizeText(r.ManagerNote, $"المدير: {r.ManagerStatus} | HR: {r.HRStatus}");
 
                     return new RecentDecisionItem(
                         r.RequestId,
-                        SanitizeText(r.Employee?.FullName, "موظف"),
+                        SanitizeText(r.Employee?.FullName, $"موظف #{r.EmployeeId}"),
                         decision,
                         note,
                         r.CreatedAt.ToString("yyyy-MM-dd HH:mm")

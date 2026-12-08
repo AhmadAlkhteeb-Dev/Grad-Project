@@ -1,19 +1,65 @@
 ﻿@model List<SmartHR_Platform.Models.EmployeeRequest>
 @using System.Text
 @{
+    string TryRepairUtf8Latin1Mojibake(string text)
+    {
+        try
+        {
+            if (text.Any(c => c is >= '\u0600' and <= '\u06FF'))
+                return text;
+
+            var latin1 = Encoding.GetEncoding("ISO-8859-1");
+            byte[] rawBytes = latin1.GetBytes(text);
+            string decoded = Encoding.UTF8.GetString(rawBytes);
+
+            if (decoded.Any(c => c is >= '\u0600' and <= '\u06FF') && !decoded.Contains('\uFFFD'))
+                return decoded;
+        }
+        catch
+        {
+            // تجاهل في حال عدم إمكانية فك الترميز
+        }
+
+        return text;
+    }
+
+    bool LooksCorruptedArabic(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+
+        if (text.Contains("مŠ") || text.Contains("م\u0640") || (text.Count(c => c == 'م') >= 4 && text.Contains('…')))
+            return true;
+
+        int zeroFiftyCount = 0;
+        int idx = 0;
+        while ((idx = text.IndexOf("050", idx, StringComparison.Ordinal)) != -1)
+        {
+            zeroFiftyCount++;
+            idx += 3;
+        }
+
+        return zeroFiftyCount >= 3;
+    }
+
     string CleanUiText(string? raw, string fallback = "")
     {
         if (string.IsNullOrWhiteSpace(raw))
             return fallback;
 
+        string repaired = TryRepairUtf8Latin1Mojibake(raw);
+
         string cleaned = new string(
-            raw
+            repaired
                 .Normalize(NormalizationForm.FormC)
                 .Where(c => !char.IsControl(c) && c != '\uFFFD')
                 .ToArray()
         ).Trim();
 
-        return string.IsNullOrWhiteSpace(cleaned) ? fallback : cleaned;
+        if (string.IsNullOrWhiteSpace(cleaned) || LooksCorruptedArabic(cleaned))
+            return fallback;
+
+        return cleaned;
     }
 
     var supportTickets = ViewBag.SupportTickets as List<SmartHR_Platform.Controllers.SupportTicketItem> ?? new();
@@ -29,7 +75,7 @@
 
     int companySatisfaction = ViewBag.CompanySatisfactionScore ?? 88;
     bool isManagerSatisfied = ViewBag.IsManagerSatisfied ?? true;
-    string managerFeedbackSummary = CleanUiText(ViewBag.ManagerFeedbackSummary as string, "");
+    string managerFeedbackSummary = CleanUiText(ViewBag.ManagerFeedbackSummary as string, "البيانات متصلة مباشرة بقاعدة البيانات.");
     var auditLogs = ViewBag.AuditLogs as List<SmartHR_Platform.Models.AuditLogEntry> ?? new();
     var allHistoryRequests = ViewBag.AllRequestsForHistory as List<SmartHR_Platform.Models.EmployeeRequest> ?? Model;
     var recentDecisions = ViewBag.RecentDecisions as List<SmartHR_Platform.Controllers.RecentDecisionItem> ?? new();
@@ -339,13 +385,13 @@
                                     string cleanDeptName = CleanUiText(dept.Name, $"قسم #{dept.DepartmentId}");
                                     string cleanDeptStability = CleanUiText(dept.Stability, "—");
                                     string cleanDeptCriteria = CleanUiText(dept.Criteria, "—");
-                                    string cleanDeptRisk = CleanUiText(dept.Risk, "يحتاج متابعة");
+                                    string cleanDeptRisk = CleanUiText(dept.Risk, "لا توجد بيانات");
                                     <tr>
                                         <td class="py-2.5 font-bold text-slate-800">@cleanDeptName</td>
                                         <td class="py-2.5 font-extrabold text-blue-700">@cleanDeptStability</td>
                                         <td class="py-2.5 text-[11px] text-slate-500">@cleanDeptCriteria</td>
                                         <td class="py-2.5">
-                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold @(cleanDeptRisk == "مستقر" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800")">
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold @(cleanDeptRisk == "مستقر" ? "bg-emerald-100 text-emerald-700" : cleanDeptRisk == "لا توجد بيانات" ? "bg-slate-200 text-slate-700" : "bg-amber-100 text-amber-800")">
                                                 @cleanDeptRisk
                                             </span>
                                         </td>
@@ -371,7 +417,7 @@
                         {
                             string cleanEmpName = CleanUiText(hrEmp.EmployeeName, $"موظف #{hrEmp.EmployeeId}");
                             string cleanEmpDept = CleanUiText(hrEmp.Department, "غير محدد");
-                            string cleanEmpSummary = CleanUiText(hrEmp.Summary, $"احتمالية تسرب/خطر مرتفعة ({hrEmp.RiskProbability:0.#}%)");
+                            string cleanEmpSummary = CleanUiText(hrEmp.Summary, $"احتمالية تسرب/خطر مرتفعة ({hrEmp.RiskProbability:0.#}%) — يتطلب متابعة استبقاء من الموارد البشرية.");
                             string cleanEmpLevel = CleanUiText(hrEmp.RiskLevel, "High");
                             string cleanEmpUpdated = CleanUiText(hrEmp.UpdatedAtText, DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
                             string riskStatusText = $"مؤشر خطر مرتفع ({cleanEmpLevel})";
@@ -397,7 +443,7 @@
                         {
                             string cleanItemEmp = CleanUiText(item.EmployeeName, "موظف مجهول (سري)");
                             string cleanItemDept = CleanUiText(item.Department, "قسم محمي");
-                            string cleanItemDetails = CleanUiText(item.Details, "—");
+                            string cleanItemDetails = CleanUiText(item.Details, "بلاغ/طلب بدون تفاصيل نصية");
                             string cleanItemNote = CleanUiText(item.ManagerNote, "بانتظار المراجعة");
                             string cleanItemDate = item.CreatedAt.ToString("yyyy-MM-dd HH:mm");
                             string itemTypeAr = GetTypeArabic(item.Type);
@@ -893,7 +939,7 @@
                         @foreach (var whistle in Model.Where(r => r.IsAnonymous))
                         {
                             string cleanWhistleDept = CleanUiText(whistle.Department, "قسم محمي");
-                            string cleanWhistleDetails = CleanUiText(whistle.Details, "—");
+                            string cleanWhistleDetails = CleanUiText(whistle.Details, "بلاغ سري بدون تفاصيل نصية");
                             <div class="hr-whistle-item bg-slate-50 p-4 rounded-xl border border-slate-200">
                                 <div class="flex justify-between items-center mb-2">
                                     <span class="px-2.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-bold">بلاغ سري — @cleanWhistleDept</span>
@@ -1387,11 +1433,11 @@
             row.className = 'audit-row hover:bg-slate-50';
             row.setAttribute('data-search', `${actionText} ${performedBy} ${detailsText}`);
             row.innerHTML = `
-                                <td class="py-3 px-4 font-extrabold text-blue-700">#${nextId}</td>
-                                <td class="py-3 px-4 text-slate-900 font-bold">${actionText}</td>
-                                <td class="py-3 px-4 text-slate-700">${performedBy}</td>
-                                <td class="py-3 px-4 text-slate-600">${detailsText}</td>
-                                <td class="py-3 px-4 text-slate-400">${timeText}</td>`;
+                                                <td class="py-3 px-4 font-extrabold text-blue-700">#${nextId}</td>
+                                                <td class="py-3 px-4 text-slate-900 font-bold">${actionText}</td>
+                                                <td class="py-3 px-4 text-slate-700">${performedBy}</td>
+                                                <td class="py-3 px-4 text-slate-600">${detailsText}</td>
+                                                <td class="py-3 px-4 text-slate-400">${timeText}</td>`;
             body.prepend(row);
         }
 
@@ -1514,14 +1560,14 @@
             const badgeClass = isRej ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800';
 
             const html = `
-                                <div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1">
-                                    <div class="flex justify-between items-center">
-                                        <span class="font-extrabold text-slate-900">#${reqId} — ${empName}</span>
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${decisionLabel}</span>
-                                    </div>
-                                    <p class="text-slate-600 text-[11px]">${note}</p>
-                                    <p class="text-[10px] text-slate-400 text-left">${timeText}</p>
-                                </div>`;
+                                                <div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1">
+                                                    <div class="flex justify-between items-center">
+                                                        <span class="font-extrabold text-slate-900">#${reqId} — ${empName}</span>
+                                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${decisionLabel}</span>
+                                                    </div>
+                                                    <p class="text-slate-600 text-[11px]">${note}</p>
+                                                    <p class="text-[10px] text-slate-400 text-left">${timeText}</p>
+                                                </div>`;
             list.insertAdjacentHTML('afterbegin', html);
         }
 
@@ -1587,10 +1633,10 @@
             const actionBox = document.getElementById('req-action-box-' + id);
             if (actionBox) {
                 actionBox.innerHTML = `
-                                    <div class="text-xs space-y-1">
-                                        <p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${data.status}</p>
-                                        <p class="text-slate-600">${data.note}</p>
-                                    </div>`;
+                                                    <div class="text-xs space-y-1">
+                                                        <p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${data.status}</p>
+                                                        <p class="text-slate-600">${data.note}</p>
+                                                    </div>`;
             }
 
             const notifItem = document.getElementById('notif-item-' + id);
@@ -1669,10 +1715,10 @@
                 const actionBox = document.getElementById('req-action-box-' + item.id);
                 if (actionBox) {
                     actionBox.innerHTML = `
-                                        <div class="text-xs space-y-1">
-                                            <p class="font-bold text-emerald-700">الحالة: Approved</p>
-                                            <p class="text-slate-600">${item.note}</p>
-                                        </div>`;
+                                                        <div class="text-xs space-y-1">
+                                                            <p class="font-bold text-emerald-700">الحالة: Approved</p>
+                                                            <p class="text-slate-600">${item.note}</p>
+                                                        </div>`;
                 }
 
                 const notifItem = document.getElementById('notif-item-' + item.id);
@@ -1956,17 +2002,17 @@
             const t = data.ticket;
             const list = document.getElementById('ticketsListContainer');
             list?.insertAdjacentHTML('afterbegin', `
-                                <div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1">
-                                    <div class="flex items-center justify-between">
-                                        <span class="font-extrabold text-blue-700">${t.ticketNo} — ${t.category}</span>
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${t.status}</span>
-                                    </div>
-                                    <p class="text-slate-700 text-[11px]">${t.summary}</p>
-                                    <div class="flex justify-between text-[10px] text-slate-400">
-                                        <span>الأولوية: ${t.priority}</span>
-                                        <span>${t.createdAtText}</span>
-                                    </div>
-                                </div>`);
+                                                <div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1">
+                                                    <div class="flex items-center justify-between">
+                                                        <span class="font-extrabold text-blue-700">${t.ticketNo} — ${t.category}</span>
+                                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${t.status}</span>
+                                                    </div>
+                                                    <p class="text-slate-700 text-[11px]">${t.summary}</p>
+                                                    <div class="flex justify-between text-[10px] text-slate-400">
+                                                        <span>الأولوية: ${t.priority}</span>
+                                                        <span>${t.createdAtText}</span>
+                                                    </div>
+                                                </div>`);
 
             if (!overrideDesc && descEl instanceof HTMLTextAreaElement) descEl.value = '';
             showLiveToast(`تم فتح التذكرة ${t.ticketNo} بنجاح.`);
@@ -1989,7 +2035,7 @@
 
             const chatBox = document.getElementById('assistantChatBox');
             chatBox?.insertAdjacentHTML('beforeend', `
-                                <div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${prompt}</div>`);
+                                                <div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${prompt}</div>`);
 
             let reply = '';
             if (prompt.includes('الأمنية') || prompt.includes('التدقيق')) {
@@ -2004,7 +2050,7 @@
 
             lastAssistantReply = reply;
             chatBox?.insertAdjacentHTML('beforeend', `
-                                <div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6 leading-relaxed">${reply}</div>`);
+                                                <div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6 leading-relaxed">${reply}</div>`);
             if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
         }
 
@@ -2144,20 +2190,20 @@
             }
 
             container.innerHTML = notes.map((n) => `
-                                <div class="bg-white border ${n.pinned ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'} rounded-xl p-3 space-y-2">
-                                    <div class="flex justify-between items-center text-[10px] text-slate-400">
-                                        <span>${n.date}</span>
-                                        ${n.pinned ? '<span class="text-amber-700 font-bold">📌 مثبتة</span>' : ''}
-                                    </div>
-                                    <p class="text-[11px] text-slate-800 leading-relaxed">${n.text}</p>
-                                    <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px] font-bold">
-                                        <div class="flex gap-2">
-                                            <button type="button" onclick="togglePinNote(${n.id})" class="text-amber-700 hover:underline">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
-                                            <button type="button" onclick="deleteQuickNote(${n.id})" class="text-rose-600 hover:underline">حذف</button>
-                                        </div>
-                                        <button type="button" onclick="convertNoteToTicket(${n.id})" class="text-blue-700 hover:underline">تحويل إلى تذكرة ←</button>
-                                    </div>
-                                </div>`).join('');
+                                                <div class="bg-white border ${n.pinned ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'} rounded-xl p-3 space-y-2">
+                                                    <div class="flex justify-between items-center text-[10px] text-slate-400">
+                                                        <span>${n.date}</span>
+                                                        ${n.pinned ? '<span class="text-amber-700 font-bold">📌 مثبتة</span>' : ''}
+                                                    </div>
+                                                    <p class="text-[11px] text-slate-800 leading-relaxed">${n.text}</p>
+                                                    <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px] font-bold">
+                                                        <div class="flex gap-2">
+                                                            <button type="button" onclick="togglePinNote(${n.id})" class="text-amber-700 hover:underline">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
+                                                            <button type="button" onclick="deleteQuickNote(${n.id})" class="text-rose-600 hover:underline">حذف</button>
+                                                        </div>
+                                                        <button type="button" onclick="convertNoteToTicket(${n.id})" class="text-blue-700 hover:underline">تحويل إلى تذكرة ←</button>
+                                                    </div>
+                                                </div>`).join('');
         }
 
         handleRequestTypeChange();
