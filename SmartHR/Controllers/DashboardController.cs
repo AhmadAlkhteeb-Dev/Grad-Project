@@ -131,6 +131,33 @@ namespace SmartHR_Platform.Controllers
         private static int GetNextAuditIdLocked() =>
             _auditLogs.Count > 0 ? _auditLogs.Max(a => a.Id) + 1 : 1;
 
+        private static string SanitizeText(string? input, string fallback = "")
+        {
+            if (string.IsNullOrWhiteSpace(input))
+                return fallback;
+
+            string cleaned = new string(
+                input
+                    .Normalize(NormalizationForm.FormC)
+                    .Where(c => !char.IsControl(c) && c != '\uFFFD')
+                    .ToArray()
+            ).Trim();
+
+            return string.IsNullOrWhiteSpace(cleaned) ? fallback : cleaned;
+        }
+
+        private static double NormalizeRiskPercent(double rawValue)
+        {
+            if (double.IsNaN(rawValue) || double.IsInfinity(rawValue))
+                return 0.0;
+
+            double pct = rawValue <= 1.0 && rawValue >= 0.0
+                ? rawValue * 100.0
+                : rawValue;
+
+            return Math.Clamp(pct, 0.0, 100.0);
+        }
+
         private static RequestType MapDbTypeToUiType(string dbType) => dbType switch
         {
             "SalaryIncrease" => RequestType.SalaryRaise,
@@ -172,13 +199,13 @@ namespace SmartHR_Platform.Controllers
             bool isAnon = dbReq.RequestType is "AnonymousReport" || dbReq.EmployeeId == null;
             string empName = isAnon
                 ? "موظف مجهول (سري)"
-                : (dbReq.Employee?.FullName ?? "موظف");
+                : SanitizeText(dbReq.Employee?.FullName, "موظف");
 
             string deptName = isAnon
                 ? "قسم محمي"
-                : (dbReq.Employee?.Department?.DepartmentName ?? "General");
+                : SanitizeText(dbReq.Employee?.Department?.DepartmentName, "غير محدد");
 
-            string combinedNote = dbReq.ManagerNote ?? string.Empty;
+            string combinedNote = SanitizeText(dbReq.ManagerNote, string.Empty);
             if (string.IsNullOrWhiteSpace(combinedNote))
             {
                 if (!string.IsNullOrWhiteSpace(dbReq.ManagerStatus) && dbReq.ManagerStatus != "Pending")
@@ -196,7 +223,7 @@ namespace SmartHR_Platform.Controllers
                 EmployeeName = empName,
                 Department = deptName,
                 Type = MapDbTypeToUiType(dbReq.RequestType),
-                Details = dbReq.Description ?? dbReq.Title,
+                Details = SanitizeText(dbReq.Description ?? dbReq.Title, "بلاغ/طلب بدون تفاصيل نصية"),
                 StartDate = dbReq.StartDate,
                 EndDate = dbReq.EndDate,
                 ExitTime = dbReq.ExitTime?.ToString(@"hh\:mm"),
@@ -229,6 +256,11 @@ namespace SmartHR_Platform.Controllers
         {
             var departments = _dbContext.Departments
                 .AsNoTracking()
+                .OrderBy(d => d.DepartmentId)
+                .ToList();
+
+            var employees = _dbContext.Employees
+                .AsNoTracking()
                 .ToList();
 
             if (departments.Count == 0)
@@ -242,10 +274,6 @@ namespace SmartHR_Platform.Controllers
                 ];
             }
 
-            var employees = _dbContext.Employees
-                .AsNoTracking()
-                .ToList();
-
             var items = new List<DepartmentStabilityItem>();
             foreach (var dept in departments)
             {
@@ -258,24 +286,33 @@ namespace SmartHR_Platform.Controllers
                     .Where(p => deptEmpIds.Contains(p.EmployeeId))
                     .ToList();
 
-                double avgRisk = deptPreds.Count > 0
-                    ? deptPreds.Average(p => (double)p.RiskProbability)
-                    : 14.0;
+                string deptName = SanitizeText(dept.DepartmentName, $"قسم #{dept.DepartmentId}");
 
-                double normalizedRisk = avgRisk > 1.0 ? avgRisk / 100.0 : avgRisk;
-                int stabilityPct = Math.Clamp((int)Math.Round((1.0 - normalizedRisk) * 100.0), 45, 99);
-                string riskLabel = stabilityPct >= 85 ? "مستقر" : (stabilityPct >= 78 ? "متوسط" : "يحتاج متابعة");
-                string criteria = deptPreds.Count > 0
-                    ? $"مبني على {deptPreds.Count} تقييم خطر أحدث (متوسط الخطورة {(normalizedRisk * 100):0.#}%)"
-                    : "مؤشر استقرار افتراضي لعدم توفر تنبؤات حديثة للقسم";
+                if (deptPreds.Count > 0)
+                {
+                    double avgRiskPct = deptPreds.Average(p => NormalizeRiskPercent((double)p.RiskProbability));
+                    int stabilityPct = Math.Clamp((int)Math.Round(100.0 - avgRiskPct), 10, 99);
+                    string riskLabel = stabilityPct >= 85 ? "مستقر" : (stabilityPct >= 75 ? "متوسط" : "يحتاج متابعة");
+                    string criteria = $"مبني على {deptPreds.Count} تقييم خطر أحدث (متوسط الخطورة {avgRiskPct:0.#}%)";
 
-                items.Add(new DepartmentStabilityItem(
-                    dept.DepartmentId,
-                    dept.DepartmentName ?? "قسم غير مسمى",
-                    $"{stabilityPct}%",
-                    riskLabel,
-                    criteria
-                ));
+                    items.Add(new DepartmentStabilityItem(
+                        dept.DepartmentId,
+                        deptName,
+                        $"{stabilityPct}%",
+                        riskLabel,
+                        criteria
+                    ));
+                }
+                else
+                {
+                    items.Add(new DepartmentStabilityItem(
+                        dept.DepartmentId,
+                        deptName,
+                        "—",
+                        "يحتاج متابعة",
+                        "لا توجد تنبؤات خطر حديثة مسجلة لهذا القسم"
+                    ));
+                }
             }
 
             return items;
@@ -292,27 +329,31 @@ namespace SmartHR_Platform.Controllers
 
             return latestPredictions
                 .Where(p =>
-                    (!string.IsNullOrWhiteSpace(p.RiskLevel) &&
-                     (p.RiskLevel.Equals("High", StringComparison.OrdinalIgnoreCase) ||
-                      p.RiskLevel.Contains("مرتفع") ||
-                      p.RiskLevel.Contains("عالي")))
-                    || ((double)p.RiskProbability > 1.0 ? (double)p.RiskProbability >= 70.0 : (double)p.RiskProbability >= 0.70))
-                .OrderByDescending(p => p.RiskProbability)
+                {
+                    double pct = NormalizeRiskPercent((double)p.RiskProbability);
+                    bool highByLabel = !string.IsNullOrWhiteSpace(p.RiskLevel) &&
+                        (p.RiskLevel.Equals("High", StringComparison.OrdinalIgnoreCase) ||
+                         p.RiskLevel.Contains("مرتفع") ||
+                         p.RiskLevel.Contains("عالي"));
+
+                    return highByLabel || pct >= 70.0;
+                })
+                .OrderByDescending(p => NormalizeRiskPercent((double)p.RiskProbability))
+                .ThenBy(p => p.EmployeeId)
                 .Select(p =>
                 {
                     empLookup.TryGetValue(p.EmployeeId, out var emp);
-                    string empName = emp?.FullName ?? $"موظف #{p.EmployeeId}";
-                    string deptName = emp?.Department?.DepartmentName ?? "غير محدد";
-                    double rawProb = (double)p.RiskProbability;
-                    double pct = rawProb > 1.0 ? rawProb : rawProb * 100.0;
-                    string levelText = string.IsNullOrWhiteSpace(p.RiskLevel) ? "High" : p.RiskLevel;
+                    string empName = SanitizeText(emp?.FullName, $"موظف #{p.EmployeeId}");
+                    string deptName = SanitizeText(emp?.Department?.DepartmentName, "غير محدد");
+                    double pct = Math.Round(NormalizeRiskPercent((double)p.RiskProbability), 1);
+                    string levelText = SanitizeText(p.RiskLevel, "High");
 
                     return new HighRiskEmployeeItem(
                         p.EmployeeId,
                         empName,
                         deptName,
                         levelText,
-                        Math.Round(pct, 1),
+                        pct,
                         $"احتمالية تسرب/خطر مرتفعة ({pct:0.#}%) — يتطلب متابعة استبقاء من الموارد البشرية.",
                         DateTime.Now.ToString("yyyy-MM-dd HH:mm")
                     );
@@ -324,7 +365,7 @@ namespace SmartHR_Platform.Controllers
         {
             var validRoles = new[] { "Employee", "Manager", "HR", "Admin" };
             var normalizedRole = validRoles.Contains(role) ? role : "Employee";
-            var normalizedName = string.IsNullOrWhiteSpace(employeeName) ? "موظف" : employeeName.Trim();
+            var normalizedName = SanitizeText(employeeName, "موظف");
 
             bool canViewCompanyAnalytics = normalizedRole is "Manager" or "HR";
             bool canViewAuditTrail = normalizedRole == "Admin";
@@ -339,8 +380,8 @@ namespace SmartHR_Platform.Controllers
             int satisfactionScore = 88;
             if (latestPredictions.Count > 0)
             {
-                var avgRisk = latestPredictions.Average(p => (double)p.RiskProbability);
-                satisfactionScore = Math.Clamp((int)Math.Round(100.0 - avgRisk), 10, 99);
+                var avgRiskPct = latestPredictions.Average(p => NormalizeRiskPercent((double)p.RiskProbability));
+                satisfactionScore = Math.Clamp((int)Math.Round(100.0 - avgRiskPct), 10, 99);
             }
 
             var departmentStabilities = BuildDepartmentStabilities(latestPredictions);
@@ -375,11 +416,11 @@ namespace SmartHR_Platform.Controllers
 
                     string note = string.IsNullOrWhiteSpace(r.ManagerNote)
                         ? $"المدير: {r.ManagerStatus} | HR: {r.HRStatus}"
-                        : r.ManagerNote;
+                        : SanitizeText(r.ManagerNote, string.Empty);
 
                     return new RecentDecisionItem(
                         r.RequestId,
-                        r.Employee?.FullName ?? "موظف",
+                        SanitizeText(r.Employee?.FullName, "موظف"),
                         decision,
                         note,
                         r.CreatedAt.ToString("yyyy-MM-dd HH:mm")
@@ -430,7 +471,7 @@ namespace SmartHR_Platform.Controllers
             {
                 string targetEmployee = string.IsNullOrWhiteSpace(model.EmployeeName)
                     ? "عمر الخطيب"
-                    : model.EmployeeName.Trim();
+                    : SanitizeText(model.EmployeeName, "عمر الخطيب");
 
                 employeeEntity = await _dbContext.Employees
                     .FirstOrDefaultAsync(e => e.FullName == targetEmployee || e.EmployeeCode == targetEmployee)
@@ -480,7 +521,7 @@ namespace SmartHR_Platform.Controllers
                 EmployeeId = anonFlag ? null : employeeEntity?.EmployeeId,
                 RequestType = dbType,
                 Title = title,
-                Description = model.Details,
+                Description = SanitizeText(model.Details, title),
                 StartDate = model.StartDate,
                 EndDate = model.EndDate,
                 ExitTime = parsedExitTime,
@@ -503,7 +544,7 @@ namespace SmartHR_Platform.Controllers
                 {
                     Id = GetNextAuditIdLocked(),
                     Action = anonFlag ? "إرسال بلاغ سري مجهول" : "تقديم طلب جديد",
-                    PerformedBy = anonFlag ? "مجهول" : (employeeEntity?.FullName ?? "موظف"),
+                    PerformedBy = anonFlag ? "مجهول" : SanitizeText(employeeEntity?.FullName, "موظف"),
                     Timestamp = DateTime.Now,
                     Details = $"الطلب #{dbRequest.RequestId} - النوع: {dbType}"
                 });
@@ -515,7 +556,7 @@ namespace SmartHR_Platform.Controllers
             var dbReq = _dbContext.EmployeeRequests.FirstOrDefault(r => r.RequestId == id);
             if (dbReq != null && dbReq.ManagerStatus == "Pending" && dbReq.HRStatus == "Pending")
             {
-                if (details != null) dbReq.Description = details;
+                if (details != null) dbReq.Description = SanitizeText(details, dbReq.Description ?? string.Empty);
                 dbReq.StartDate = startDate;
                 dbReq.EndDate = endDate;
                 if (!string.IsNullOrWhiteSpace(exitTime) && TimeSpan.TryParse(exitTime, out var ts))
@@ -581,7 +622,7 @@ namespace SmartHR_Platform.Controllers
 
             string finalNote = string.IsNullOrWhiteSpace(managerNote)
                 ? "تمت الموافقة على الطلب."
-                : managerNote.Trim();
+                : SanitizeText(managerNote, "تمت الموافقة على الطلب.");
 
             dbReq.ManagerStatus = isApproved ? "Approved" : "Rejected";
             dbReq.ManagerNote = finalNote;
@@ -594,7 +635,7 @@ namespace SmartHR_Platform.Controllers
 
             string decisionLabel = isApproved ? "مقبول" : "مرفوض";
             string timeNow = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-            string empName = dbReq.Employee?.FullName ?? "موظف";
+            string empName = SanitizeText(dbReq.Employee?.FullName, "موظف");
 
             lock (_syncLock)
             {
@@ -635,7 +676,7 @@ namespace SmartHR_Platform.Controllers
 
             string note = string.IsNullOrWhiteSpace(payload.Note)
                 ? "تمت الموافقة الجماعية من المدير المباشر."
-                : payload.Note.Trim();
+                : SanitizeText(payload.Note, "تمت الموافقة الجماعية من المدير المباشر.");
 
             string timeNow = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
             var updated = new List<object>();
@@ -649,7 +690,7 @@ namespace SmartHR_Platform.Controllers
             {
                 req.ManagerStatus = "Approved";
                 req.ManagerNote = note;
-                updated.Add(new { id = req.RequestId, employeeName = req.Employee?.FullName ?? "موظف", note, timeText = timeNow });
+                updated.Add(new { id = req.RequestId, employeeName = SanitizeText(req.Employee?.FullName, "موظف"), note, timeText = timeNow });
 
                 lock (_syncLock)
                 {
@@ -690,16 +731,16 @@ namespace SmartHR_Platform.Controllers
             lock (_syncLock)
             {
                 string ticketNo = "TKT-" + (2042 + _supportTickets.Count);
-                string cat = string.IsNullOrWhiteSpace(category) ? "عطل فني" : category.Trim();
-                string prio = string.IsNullOrWhiteSpace(priority) ? "متوسطة" : priority.Trim();
+                string cat = string.IsNullOrWhiteSpace(category) ? "عطل فني" : SanitizeText(category, "عطل فني");
+                string prio = string.IsNullOrWhiteSpace(priority) ? "متوسطة" : SanitizeText(priority, "متوسطة");
                 string timeNow = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
 
-                var item = new SupportTicketItem(ticketNo, cat, prio, description.Trim(), "مفتوحة", timeNow);
+                var item = new SupportTicketItem(ticketNo, cat, prio, SanitizeText(description, string.Empty), "مفتوحة", timeNow);
                 _supportTickets.Insert(0, item);
 
                 string performedBy = !string.IsNullOrWhiteSpace(queryEmployeeName)
-                    ? queryEmployeeName.Trim()
-                    : (!string.IsNullOrWhiteSpace(identityName) ? identityName.Trim() : "مستخدم النظام");
+                    ? SanitizeText(queryEmployeeName, "مستخدم النظام")
+                    : (!string.IsNullOrWhiteSpace(identityName) ? SanitizeText(identityName, "مستخدم النظام") : "مستخدم النظام");
 
                 _auditLogs.Insert(0, new AuditLogEntry
                 {
@@ -737,7 +778,7 @@ namespace SmartHR_Platform.Controllers
                 var existing = _supportTickets[idx];
                 string finalReason = string.IsNullOrWhiteSpace(reason)
                     ? (isApproved ? "تمت الموافقة وتنفيذ الطلب من مدير النظام." : "تم الرفض.")
-                    : reason.Trim();
+                    : SanitizeText(reason, isApproved ? "تمت الموافقة وتنفيذ الطلب من مدير النظام." : "تم الرفض.");
 
                 string newStatus = isApproved ? "مقبولة" : "مرفوضة";
                 string decisionTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
@@ -751,7 +792,7 @@ namespace SmartHR_Platform.Controllers
 
                 _supportTickets[idx] = updatedTicket;
 
-                string actor = string.IsNullOrWhiteSpace(performedBy) ? "Admin" : performedBy.Trim();
+                string actor = string.IsNullOrWhiteSpace(performedBy) ? "Admin" : SanitizeText(performedBy, "Admin");
                 _auditLogs.Insert(0, new AuditLogEntry
                 {
                     Id = GetNextAuditIdLocked(),

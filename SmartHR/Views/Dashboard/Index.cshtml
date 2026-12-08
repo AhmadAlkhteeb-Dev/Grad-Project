@@ -1,24 +1,35 @@
 ﻿@model List<SmartHR_Platform.Models.EmployeeRequest>
+@using System.Text
 @{
+    string CleanUiText(string? raw, string fallback = "")
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return fallback;
+
+        string cleaned = new string(
+            raw
+                .Normalize(NormalizationForm.FormC)
+                .Where(c => !char.IsControl(c) && c != '\uFFFD')
+                .ToArray()
+        ).Trim();
+
+        return string.IsNullOrWhiteSpace(cleaned) ? fallback : cleaned;
+    }
+
     var supportTickets = ViewBag.SupportTickets as List<SmartHR_Platform.Controllers.SupportTicketItem> ?? new();
     Layout = null;
-    string currentRole = ViewBag.CurrentRole ?? "Employee";
-    string rawEmployeeName = ViewBag.CurrentEmployeeName ?? "سارة العلي";
-    string currentEmployeeName = new string(
-        rawEmployeeName
-            .Where(c => !char.IsControl(c) && c != '\uFFFD')
-            .ToArray()
-    ).Trim();
-    if (string.IsNullOrWhiteSpace(currentEmployeeName))
-    {
-        currentEmployeeName = currentRole == "Admin" ? "مدير النظام" : "مستخدم النظام";
-    }
+    string currentRole = CleanUiText(ViewBag.CurrentRole as string, "Employee");
+    string rawEmployeeName = ViewBag.CurrentEmployeeName as string ?? "سارة العلي";
+    string currentEmployeeName = CleanUiText(
+        rawEmployeeName,
+        currentRole == "Admin" ? "مدير النظام" : "مستخدم النظام"
+    );
     bool canViewCompanyAnalytics = ViewBag.CanViewCompanyAnalytics ?? false;
     bool canViewAuditTrail = ViewBag.CanViewAuditTrail ?? false;
 
-    int companySatisfaction = ViewBag.CompanySatisfactionScore ?? 92;
+    int companySatisfaction = ViewBag.CompanySatisfactionScore ?? 88;
     bool isManagerSatisfied = ViewBag.IsManagerSatisfied ?? true;
-    string managerFeedbackSummary = ViewBag.ManagerFeedbackSummary ?? "";
+    string managerFeedbackSummary = CleanUiText(ViewBag.ManagerFeedbackSummary as string, "");
     var auditLogs = ViewBag.AuditLogs as List<SmartHR_Platform.Models.AuditLogEntry> ?? new();
     var allHistoryRequests = ViewBag.AllRequestsForHistory as List<SmartHR_Platform.Models.EmployeeRequest> ?? Model;
     var recentDecisions = ViewBag.RecentDecisions as List<SmartHR_Platform.Controllers.RecentDecisionItem> ?? new();
@@ -227,12 +238,14 @@
                                 }
                                 @foreach (var req in Model.Where(r => r.Status == SmartHR_Platform.Models.RequestStatus.Pending))
                                 {
+                                    string cleanNotifDept = CleanUiText(req.Department, "عام");
+                                    string cleanNotifDetails = CleanUiText(req.Details, "—");
                                     <div id="notif-item-@req.Id" class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
                                         <div class="flex justify-between">
                                             <span class="font-bold text-blue-700">#@req.Id - @GetTypeArabic(req.Type)</span>
-                                            <span class="text-[10px] text-slate-500">@req.Department</span>
+                                            <span class="text-[10px] text-slate-500">@cleanNotifDept</span>
                                         </div>
-                                        <p class="text-slate-600 mt-1 truncate">@req.Details</p>
+                                        <p class="text-slate-600 mt-1 truncate">@cleanNotifDetails</p>
                                     </div>
                                 }
                             </div>
@@ -267,13 +280,13 @@
                     </div>
                 </button>
 
-                <button type="button" onclick="handleRiskCardFilter('High')" class="text-right panel p-5 rounded-2xl border-r-4 border-r-emerald-600 hover:border-emerald-400 transition cursor-pointer" title="تُحسب النسبة بناءً على: الالتزام بالحضور والمهام (40%)، سرعة الإنجاز (35%)، واستقرار الفريق (25%).">
+                <button type="button" onclick="handleRiskCardFilter('High')" class="text-right panel p-5 rounded-2xl border-r-4 border-r-emerald-600 hover:border-emerald-400 transition cursor-pointer" title="تُحسب النسبة بناءً على مؤشرات الاستقرار والخطر الحديثة من قاعدة البيانات.">
                     <div class="flex items-center justify-between">
                         <p class="text-xs text-slate-500 font-bold">مؤشر الاستقرار والمهارات</p>
-                        <span class="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-bold cursor-help" title="تُحسب النسبة بناءً على: الالتزام بالمهام (40%)، سرعة الإنجاز (35%)، واستقرار الفريق (25%).">كيف تُحسب؟ ⓘ</span>
+                        <span class="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-bold cursor-help" title="تُحسب النسبة بناءً على مؤشرات الاستقرار والخطر الحديثة من قاعدة البيانات.">كيف تُحسب؟ ⓘ</span>
                     </div>
                     <div class="flex items-end justify-between mt-2">
-                        <span class="text-2xl font-black text-emerald-600">88.4%</span>
+                        <span class="text-2xl font-black text-emerald-600">@companySatisfaction%</span>
                         <span class="text-[11px] text-slate-500 font-semibold">أداء ومهارات الفريق</span>
                     </div>
                     <p class="text-[10px] text-slate-400 mt-1.5">المعايير: إنجاز المهام (40%)، SLA (35%)، استقرار الفريق (25%).</p>
@@ -323,13 +336,17 @@
                             <tbody class="divide-y divide-slate-100">
                                 @foreach (var dept in departmentStabilities)
                                 {
+                                    string cleanDeptName = CleanUiText(dept.Name, $"قسم #{dept.DepartmentId}");
+                                    string cleanDeptStability = CleanUiText(dept.Stability, "—");
+                                    string cleanDeptCriteria = CleanUiText(dept.Criteria, "—");
+                                    string cleanDeptRisk = CleanUiText(dept.Risk, "يحتاج متابعة");
                                     <tr>
-                                        <td class="py-2.5 font-bold text-slate-800">@dept.Name</td>
-                                        <td class="py-2.5 font-extrabold text-blue-700">@dept.Stability</td>
-                                        <td class="py-2.5 text-[11px] text-slate-500">@dept.Criteria</td>
+                                        <td class="py-2.5 font-bold text-slate-800">@cleanDeptName</td>
+                                        <td class="py-2.5 font-extrabold text-blue-700">@cleanDeptStability</td>
+                                        <td class="py-2.5 text-[11px] text-slate-500">@cleanDeptCriteria</td>
                                         <td class="py-2.5">
-                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold @(dept.Risk == "مستقر" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800")">
-                                                @dept.Risk
+                                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold @(cleanDeptRisk == "مستقر" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800")">
+                                                @cleanDeptRisk
                                             </span>
                                         </td>
                                     </tr>
@@ -352,15 +369,24 @@
 
                         @foreach (var hrEmp in highRiskEmployees)
                         {
+                            string cleanEmpName = CleanUiText(hrEmp.EmployeeName, $"موظف #{hrEmp.EmployeeId}");
+                            string cleanEmpDept = CleanUiText(hrEmp.Department, "غير محدد");
+                            string cleanEmpSummary = CleanUiText(hrEmp.Summary, $"احتمالية تسرب/خطر مرتفعة ({hrEmp.RiskProbability:0.#}%)");
+                            string cleanEmpLevel = CleanUiText(hrEmp.RiskLevel, "High");
+                            string cleanEmpUpdated = CleanUiText(hrEmp.UpdatedAtText, DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+                            string riskStatusText = $"مؤشر خطر مرتفع ({cleanEmpLevel})";
+                            string probText = $"{hrEmp.RiskProbability:0.#}% احتمالية";
+                            string adviceText = "يوصى بمتابعة استبقاء الموظف وتقييم عبء العمل مع قسم الموارد البشرية.";
+
                             <div class="priority-item card-item p-3 rounded-xl flex justify-between items-center gap-2 border-r-4 border-r-rose-500" data-risk="High">
                                 <div class="min-w-0">
                                     <p class="text-xs font-bold text-slate-900 truncate">
-                                        @hrEmp.EmployeeName — <span class="text-rose-700">خطورة مرتفعة (@hrEmp.RiskProbability%)</span>
+                                        @cleanEmpName — <span class="text-rose-700">خطورة مرتفعة (@hrEmp.RiskProbability.ToString("0.#")%)</span>
                                     </p>
-                                    <p class="text-[11px] text-slate-500 truncate">@hrEmp.Department • @hrEmp.Summary</p>
+                                    <p class="text-[11px] text-slate-500 truncate">@cleanEmpDept • @cleanEmpSummary</p>
                                 </div>
                                 <button type="button"
-                                        onclick='openInspectModal(@hrEmp.EmployeeId, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(hrEmp.EmployeeName)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(hrEmp.Department)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize($"مؤشر خطر مرتفع ({hrEmp.RiskLevel})")), @Html.Raw(System.Text.Json.JsonSerializer.Serialize($"{hrEmp.RiskProbability}% احتمالية")), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(hrEmp.Summary)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize("يوصى بمتابعة استبقاء الموظف وتقييم عبء العمل مع قسم الموارد البشرية.")), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(hrEmp.UpdatedAtText)))'
+                                        onclick='openInspectModal(@hrEmp.EmployeeId, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cleanEmpName)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cleanEmpDept)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(riskStatusText)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(probText)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cleanEmpSummary)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(adviceText)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cleanEmpUpdated)))'
                                         class="shrink-0 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-slate-200 text-[11px] font-bold text-blue-700">
                                     معاينة
                                 </button>
@@ -369,12 +395,20 @@
 
                         @foreach (var item in priorityRequests)
                         {
+                            string cleanItemEmp = CleanUiText(item.EmployeeName, "موظف مجهول (سري)");
+                            string cleanItemDept = CleanUiText(item.Department, "قسم محمي");
+                            string cleanItemDetails = CleanUiText(item.Details, "—");
+                            string cleanItemNote = CleanUiText(item.ManagerNote, "بانتظار المراجعة");
+                            string cleanItemDate = item.CreatedAt.ToString("yyyy-MM-dd HH:mm");
+                            string itemTypeAr = GetTypeArabic(item.Type);
+                            string itemStatusStr = item.Status.ToString();
+
                             <div class="priority-item card-item p-3 rounded-xl flex justify-between items-center gap-2" data-risk="Request">
                                 <div class="min-w-0">
-                                    <p class="text-xs font-bold text-slate-900 truncate">@item.EmployeeName — <span class="text-blue-700">@GetTypeArabic(item.Type)</span></p>
-                                    <p class="text-[11px] text-slate-500 truncate">@item.Department • @item.Details</p>
+                                    <p class="text-xs font-bold text-slate-900 truncate">@cleanItemEmp — <span class="text-blue-700">@itemTypeAr</span></p>
+                                    <p class="text-[11px] text-slate-500 truncate">@cleanItemDept • @cleanItemDetails</p>
                                 </div>
-                                <button type="button" onclick='openInspectModal(@item.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(item.EmployeeName)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(item.Department)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(GetTypeArabic(item.Type))), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(item.Status.ToString())), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(item.Details)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(item.ManagerNote ?? "بانتظار المراجعة")), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(item.CreatedAt.ToString("yyyy-MM-dd HH:mm"))))' class="shrink-0 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-slate-200 text-[11px] font-bold text-blue-700">
+                                <button type="button" onclick='openInspectModal(@item.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cleanItemEmp)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cleanItemDept)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(itemTypeAr)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(itemStatusStr)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cleanItemDetails)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cleanItemNote)), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cleanItemDate)))' class="shrink-0 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-slate-200 text-[11px] font-bold text-blue-700">
                                     معاينة
                                 </button>
                             </div>
@@ -539,6 +573,8 @@
                             bool isApproved = req.Status == SmartHR_Platform.Models.RequestStatus.Approved;
                             bool isRejected = req.Status == SmartHR_Platform.Models.RequestStatus.Rejected;
                             bool isCancelled = req.Status == SmartHR_Platform.Models.RequestStatus.Cancelled;
+                            string cleanReqDetails = CleanUiText(req.Details, "—");
+                            string cleanReqNote = CleanUiText(req.ManagerNote, "");
 
                             <div class="card-item p-5 rounded-2xl">
                                 <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
@@ -586,7 +622,7 @@
                                     }
                                 </div>
 
-                                <p class="text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200/80 mb-4">@req.Details</p>
+                                <p class="text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200/80 mb-4">@cleanReqDetails</p>
 
                                 <div class="bg-white p-3.5 rounded-xl border border-slate-200 mb-3">
                                     <p class="text-[11px] font-bold text-slate-500 mb-3">مسار الطلب (Timeline):</p>
@@ -614,10 +650,10 @@
                                     </div>
                                 </div>
 
-                                @if (!string.IsNullOrEmpty(req.ManagerNote))
+                                @if (!string.IsNullOrEmpty(cleanReqNote))
                                 {
                                     <div class="p-3 rounded-xl text-xs mb-3 @(isRejected ? "bg-rose-50 border border-rose-200 text-rose-900" : "bg-blue-50 border border-blue-200 text-blue-900")">
-                                        <strong>@(isRejected ? "سبب الرفض وملاحظة الإدارة:" : "ملاحظة الإدارة:")</strong> @req.ManagerNote
+                                        <strong>@(isRejected ? "سبب الرفض وملاحظة الإدارة:" : "ملاحظة الإدارة:")</strong> @cleanReqNote
                                     </div>
                                 }
 
@@ -625,7 +661,7 @@
                                 {
                                     <div class="flex justify-end gap-2 pt-2 border-t border-slate-200/70">
                                         <button type="button"
-                                                onclick='openEditModal(@req.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(req.Details)), "@(req.StartDate?.ToString("yyyy-MM-dd") ?? "")", "@(req.EndDate?.ToString("yyyy-MM-dd") ?? "")", @Html.Raw(System.Text.Json.JsonSerializer.Serialize(req.ExitTime ?? "")), "@(req.AdvanceAmount?.ToString() ?? "")", "@(req.CurrentSalary?.ToString() ?? "")", "@(req.RequestedRaiseAmount?.ToString() ?? "")")'
+                                                onclick='openEditModal(@req.Id, @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cleanReqDetails)), "@(req.StartDate?.ToString("yyyy-MM-dd") ?? "")", "@(req.EndDate?.ToString("yyyy-MM-dd") ?? "")", @Html.Raw(System.Text.Json.JsonSerializer.Serialize(req.ExitTime ?? "")), "@(req.AdvanceAmount?.ToString() ?? "")", "@(req.CurrentSalary?.ToString() ?? "")", "@(req.RequestedRaiseAmount?.ToString() ?? "")")'
                                                 class="px-3.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-slate-300 text-xs font-bold text-blue-700 transition">
                                             تعديل الطلب ✏️
                                         </button>
@@ -701,13 +737,17 @@
                             int remainingLeaveBalance = Math.Max(0, 21 - usedLeaveDays);
                             int empApprovedCount = empHistory.Count(x => x.Status == SmartHR_Platform.Models.RequestStatus.Approved);
                             int empRejectedCount = empHistory.Count(x => x.Status == SmartHR_Platform.Models.RequestStatus.Rejected);
+                            string cleanEmpName = CleanUiText(req.EmployeeName, "موظف");
+                            string cleanDeptName = CleanUiText(req.Department, "غير محدد");
+                            string cleanDetails = CleanUiText(req.Details, "—");
+                            string cleanNote = CleanUiText(req.ManagerNote, "");
 
                             <div id="req-card-@req.Id"
                                  class="request-item card-item p-5 rounded-2xl border-r-4 @(isPending ? "border-r-amber-500" : "border-r-blue-600")"
                                  data-status="@req.Status"
                                  data-type="@req.Type"
                                  data-anonymous="@req.IsAnonymous.ToString().ToLower()"
-                                 data-search="@req.Id @req.EmployeeName @req.Department @GetTypeArabic(req.Type) @req.Details">
+                                 data-search="@req.Id @cleanEmpName @cleanDeptName @GetTypeArabic(req.Type) @cleanDetails">
 
                                 @if (hasConflict)
                                 {
@@ -725,8 +765,8 @@
                                                 <input type="checkbox" value="@req.Id" onchange="updateBulkCount()" class="bulk-checkbox w-4 h-4 rounded accent-blue-700 cursor-pointer" />
                                             }
                                             <span class="text-xs font-black text-blue-700">#@req.Id</span>
-                                            <h4 class="text-sm font-extrabold text-slate-900">@req.EmployeeName</h4>
-                                            <span class="text-xs text-slate-500">(@req.Department — @GetTypeArabic(req.Type))</span>
+                                            <h4 class="text-sm font-extrabold text-slate-900">@cleanEmpName</h4>
+                                            <span class="text-xs text-slate-500">(@cleanDeptName — @GetTypeArabic(req.Type))</span>
                                             <span id="req-status-badge-@req.Id" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold @(req.Status == SmartHR_Platform.Models.RequestStatus.Approved ? "bg-emerald-100 text-emerald-800" : req.Status == SmartHR_Platform.Models.RequestStatus.Rejected ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800")">
                                                 @req.Status
                                             </span>
@@ -766,7 +806,7 @@
                                             }
                                         </div>
 
-                                        <p class="text-xs text-slate-700 bg-white p-3.5 rounded-xl border border-slate-200">@req.Details</p>
+                                        <p class="text-xs text-slate-700 bg-white p-3.5 rounded-xl border border-slate-200">@cleanDetails</p>
                                     </div>
 
                                     <div id="req-action-box-@req.Id" class="w-full md:w-80 bg-white p-4 rounded-xl border border-slate-200">
@@ -786,7 +826,7 @@
                                         {
                                             <div class="text-xs space-y-1">
                                                 <p class="font-bold @(req.Status == SmartHR_Platform.Models.RequestStatus.Approved ? "text-emerald-700" : "text-rose-700")">الحالة: @req.Status</p>
-                                                <p class="text-slate-600">@req.ManagerNote</p>
+                                                <p class="text-slate-600">@cleanNote</p>
                                             </div>
                                         }
                                     </div>
@@ -808,13 +848,16 @@
                         }
                         @foreach (var dec in recentDecisions)
                         {
-                            bool isRej = dec.Decision.Contains("مرفوض");
+                            string cleanDecEmp = CleanUiText(dec.EmployeeName, "موظف");
+                            string cleanDecLabel = CleanUiText(dec.Decision, "محدث");
+                            string cleanDecNote = CleanUiText(dec.Note, "");
+                            bool isRej = cleanDecLabel.Contains("مرفوض");
                             <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs space-y-1">
                                 <div class="flex justify-between items-center">
-                                    <span class="font-extrabold text-slate-900">#@dec.RequestId — @dec.EmployeeName</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold @(isRej ? "bg-rose-100 text-rose-800" : "bg-emerald-100 text-emerald-800")">@dec.Decision</span>
+                                    <span class="font-extrabold text-slate-900">#@dec.RequestId — @cleanDecEmp</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold @(isRej ? "bg-rose-100 text-rose-800" : "bg-emerald-100 text-emerald-800")">@cleanDecLabel</span>
                                 </div>
-                                <p class="text-slate-600 text-[11px]">@dec.Note</p>
+                                <p class="text-slate-600 text-[11px]">@cleanDecNote</p>
                                 <p class="text-[10px] text-slate-400 text-left">@dec.TimeText</p>
                             </div>
                         }
@@ -849,12 +892,14 @@
                         }
                         @foreach (var whistle in Model.Where(r => r.IsAnonymous))
                         {
+                            string cleanWhistleDept = CleanUiText(whistle.Department, "قسم محمي");
+                            string cleanWhistleDetails = CleanUiText(whistle.Details, "—");
                             <div class="hr-whistle-item bg-slate-50 p-4 rounded-xl border border-slate-200">
                                 <div class="flex justify-between items-center mb-2">
-                                    <span class="px-2.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-bold">بلاغ سري — @whistle.Department</span>
+                                    <span class="px-2.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-bold">بلاغ سري — @cleanWhistleDept</span>
                                     <span class="text-[11px] text-slate-500">@whistle.CreatedAt.ToString("yyyy-MM-dd HH:mm")</span>
                                 </div>
-                                <p class="text-xs text-slate-800 leading-relaxed">@whistle.Details</p>
+                                <p class="text-xs text-slate-800 leading-relaxed">@cleanWhistleDetails</p>
                             </div>
                         }
                     </div>
@@ -900,6 +945,8 @@
                         string safeId = t.TicketNo.Replace("-", "_");
                         bool isAccepted = t.Status == "مقبولة";
                         bool isRejected = t.Status == "مرفوضة";
+                        string cleanSummary = CleanUiText(t.Summary, "—");
+                        string cleanReason = CleanUiText(t.DecisionReason, "");
 
                         <div id="admin-ticket-card-@safeId" class="card-item p-4 rounded-2xl border-r-4 @(isAccepted ? "border-r-emerald-600" : isRejected ? "border-r-rose-600" : "border-r-blue-600")">
                             <div class="flex flex-wrap justify-between items-start gap-4">
@@ -911,12 +958,12 @@
                                         <span id="admin-ticket-badge-@safeId" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold @(isAccepted ? "bg-emerald-100 text-emerald-800" : isRejected ? "bg-rose-100 text-rose-800" : "bg-blue-100 text-blue-800")">@t.Status</span>
                                         <span class="text-[11px] text-slate-400">@t.CreatedAtText</span>
                                     </div>
-                                    <p class="text-xs text-slate-800 bg-white p-3 rounded-xl border border-slate-200 leading-relaxed">@t.Summary</p>
-                                    <div id="admin-ticket-reason-box-@safeId" class="@(string.IsNullOrWhiteSpace(t.DecisionReason) ? "hidden" : "") bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px] text-slate-700">
-                                        @if (!string.IsNullOrWhiteSpace(t.DecisionReason))
+                                    <p class="text-xs text-slate-800 bg-white p-3 rounded-xl border border-slate-200 leading-relaxed">@cleanSummary</p>
+                                    <div id="admin-ticket-reason-box-@safeId" class="@(string.IsNullOrWhiteSpace(cleanReason) ? "hidden" : "") bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px] text-slate-700">
+                                        @if (!string.IsNullOrWhiteSpace(cleanReason))
                                         {
-                                            <strong>@(isAccepted ? "سبب القبول:" : "سبب الرفض:")</strong> 
-                                            @t.DecisionReason
+                                            <strong>@(isAccepted ? "سبب القبول:" : "سبب الرفض:")</strong>
+                                            @cleanReason
                                             <span class="text-slate-400">(@t.DecisionAtText)</span>
                                         }
                                     </div>
@@ -926,7 +973,7 @@
                                     <label class="block text-[11px] font-bold text-slate-700">
                                         سبب القبول أو الرفض <span class="text-rose-600">(إجباري عند الرفض)</span>
                                     </label>
-                                    <input type="text" id="ticket-reason-@safeId" value="@(t.DecisionReason ?? "")" placeholder="مثال: تم اعتماد رفع الصلاحية / سبب الرفض..." class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs text-slate-900 outline-none focus:border-blue-600" />
+                                    <input type="text" id="ticket-reason-@safeId" value="@cleanReason" placeholder="مثال: تم اعتماد رفع الصلاحية / سبب الرفض..." class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs text-slate-900 outline-none focus:border-blue-600" />
                                     <p id="ticket-reason-error-@safeId" class="hidden text-[11px] text-rose-600 font-bold">⚠️ يرجى إدخال سبب الرفض قبل اتخاذ القرار.</p>
                                     <div class="grid grid-cols-2 gap-2 pt-1">
                                         <button type="button" onclick='decideAdminTicket(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(t.TicketNo)), "@safeId", true)' class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 rounded-lg text-xs transition">
@@ -963,15 +1010,17 @@
                                     string safeId = t.TicketNo.Replace("-", "_");
                                     bool isAccepted = t.Status == "مقبولة";
                                     bool isRejected = t.Status == "مرفوضة";
+                                    string cleanHistSummary = CleanUiText(t.Summary, "—");
+                                    string cleanHistReason = CleanUiText(t.DecisionReason, "—");
                                     <tr id="ticket-hist-row-@safeId" class="hover:bg-slate-50">
                                         <td class="py-2.5 px-3 font-extrabold text-blue-700">@t.TicketNo</td>
                                         <td class="py-2.5 px-3 font-bold text-slate-800">@t.Category</td>
-                                        <td class="py-2.5 px-3 text-slate-700">@t.Summary</td>
+                                        <td class="py-2.5 px-3 text-slate-700">@cleanHistSummary</td>
                                         <td id="ticket-hist-date-@safeId" class="py-2.5 px-3 text-slate-500">@(t.DecisionAtText ?? t.CreatedAtText)</td>
                                         <td class="py-2.5 px-3">
                                             <span id="ticket-hist-status-@safeId" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold @(isAccepted ? "bg-emerald-100 text-emerald-800" : isRejected ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800")">@t.Status</span>
                                         </td>
-                                        <td id="ticket-hist-reason-@safeId" class="py-2.5 px-3 text-slate-600">@(t.DecisionReason ?? "—")</td>
+                                        <td id="ticket-hist-reason-@safeId" class="py-2.5 px-3 text-slate-600">@cleanHistReason</td>
                                     </tr>
                                 }
                             </tbody>
@@ -1002,11 +1051,14 @@
                         <tbody id="auditTableBody" class="divide-y divide-slate-100">
                             @foreach (var log in auditLogs)
                             {
-                                <tr class="audit-row hover:bg-slate-50" data-search="@log.Action @log.PerformedBy @log.Details">
+                                string cleanAction = CleanUiText(log.Action, "—");
+                                string cleanBy = CleanUiText(log.PerformedBy, "النظام");
+                                string cleanLogDetails = CleanUiText(log.Details, "—");
+                                <tr class="audit-row hover:bg-slate-50" data-search="@cleanAction @cleanBy @cleanLogDetails">
                                     <td class="py-3 px-4 font-extrabold text-blue-700">#@log.Id</td>
-                                    <td class="py-3 px-4 text-slate-900 font-bold">@log.Action</td>
-                                    <td class="py-3 px-4 text-slate-700">@log.PerformedBy</td>
-                                    <td class="py-3 px-4 text-slate-600">@log.Details</td>
+                                    <td class="py-3 px-4 text-slate-900 font-bold">@cleanAction</td>
+                                    <td class="py-3 px-4 text-slate-700">@cleanBy</td>
+                                    <td class="py-3 px-4 text-slate-600">@cleanLogDetails</td>
                                     <td class="py-3 px-4 text-slate-400">@log.Timestamp.ToString("yyyy-MM-dd HH:mm")</td>
                                 </tr>
                             }
@@ -1184,7 +1236,7 @@
                                     <span class="font-extrabold text-blue-700">@t.TicketNo — @t.Category</span>
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold @(t.Status == "مغلقة" ? "bg-slate-200 text-slate-700" : t.Status == "مفتوحة" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800")">@t.Status</span>
                                 </div>
-                                <p class="text-slate-700 text-[11px]">@t.Summary</p>
+                                <p class="text-slate-700 text-[11px]">@CleanUiText(t.Summary, "—")</p>
                                 <div class="flex justify-between text-[10px] text-slate-400">
                                     <span>الأولوية: @t.Priority</span>
                                     <span>@t.CreatedAtText</span>
@@ -1335,11 +1387,11 @@
             row.className = 'audit-row hover:bg-slate-50';
             row.setAttribute('data-search', `${actionText} ${performedBy} ${detailsText}`);
             row.innerHTML = `
-                        <td class="py-3 px-4 font-extrabold text-blue-700">#${nextId}</td>
-                        <td class="py-3 px-4 text-slate-900 font-bold">${actionText}</td>
-                        <td class="py-3 px-4 text-slate-700">${performedBy}</td>
-                        <td class="py-3 px-4 text-slate-600">${detailsText}</td>
-                        <td class="py-3 px-4 text-slate-400">${timeText}</td>`;
+                                <td class="py-3 px-4 font-extrabold text-blue-700">#${nextId}</td>
+                                <td class="py-3 px-4 text-slate-900 font-bold">${actionText}</td>
+                                <td class="py-3 px-4 text-slate-700">${performedBy}</td>
+                                <td class="py-3 px-4 text-slate-600">${detailsText}</td>
+                                <td class="py-3 px-4 text-slate-400">${timeText}</td>`;
             body.prepend(row);
         }
 
@@ -1462,14 +1514,14 @@
             const badgeClass = isRej ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800';
 
             const html = `
-                        <div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1">
-                            <div class="flex justify-between items-center">
-                                <span class="font-extrabold text-slate-900">#${reqId} — ${empName}</span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${decisionLabel}</span>
-                            </div>
-                            <p class="text-slate-600 text-[11px]">${note}</p>
-                            <p class="text-[10px] text-slate-400 text-left">${timeText}</p>
-                        </div>`;
+                                <div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1">
+                                    <div class="flex justify-between items-center">
+                                        <span class="font-extrabold text-slate-900">#${reqId} — ${empName}</span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${decisionLabel}</span>
+                                    </div>
+                                    <p class="text-slate-600 text-[11px]">${note}</p>
+                                    <p class="text-[10px] text-slate-400 text-left">${timeText}</p>
+                                </div>`;
             list.insertAdjacentHTML('afterbegin', html);
         }
 
@@ -1535,10 +1587,10 @@
             const actionBox = document.getElementById('req-action-box-' + id);
             if (actionBox) {
                 actionBox.innerHTML = `
-                            <div class="text-xs space-y-1">
-                                <p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${data.status}</p>
-                                <p class="text-slate-600">${data.note}</p>
-                            </div>`;
+                                    <div class="text-xs space-y-1">
+                                        <p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${data.status}</p>
+                                        <p class="text-slate-600">${data.note}</p>
+                                    </div>`;
             }
 
             const notifItem = document.getElementById('notif-item-' + id);
@@ -1617,10 +1669,10 @@
                 const actionBox = document.getElementById('req-action-box-' + item.id);
                 if (actionBox) {
                     actionBox.innerHTML = `
-                                <div class="text-xs space-y-1">
-                                    <p class="font-bold text-emerald-700">الحالة: Approved</p>
-                                    <p class="text-slate-600">${item.note}</p>
-                                </div>`;
+                                        <div class="text-xs space-y-1">
+                                            <p class="font-bold text-emerald-700">الحالة: Approved</p>
+                                            <p class="text-slate-600">${item.note}</p>
+                                        </div>`;
                 }
 
                 const notifItem = document.getElementById('notif-item-' + item.id);
@@ -1904,17 +1956,17 @@
             const t = data.ticket;
             const list = document.getElementById('ticketsListContainer');
             list?.insertAdjacentHTML('afterbegin', `
-                        <div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <span class="font-extrabold text-blue-700">${t.ticketNo} — ${t.category}</span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${t.status}</span>
-                            </div>
-                            <p class="text-slate-700 text-[11px]">${t.summary}</p>
-                            <div class="flex justify-between text-[10px] text-slate-400">
-                                <span>الأولوية: ${t.priority}</span>
-                                <span>${t.createdAtText}</span>
-                            </div>
-                        </div>`);
+                                <div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1">
+                                    <div class="flex items-center justify-between">
+                                        <span class="font-extrabold text-blue-700">${t.ticketNo} — ${t.category}</span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${t.status}</span>
+                                    </div>
+                                    <p class="text-slate-700 text-[11px]">${t.summary}</p>
+                                    <div class="flex justify-between text-[10px] text-slate-400">
+                                        <span>الأولوية: ${t.priority}</span>
+                                        <span>${t.createdAtText}</span>
+                                    </div>
+                                </div>`);
 
             if (!overrideDesc && descEl instanceof HTMLTextAreaElement) descEl.value = '';
             showLiveToast(`تم فتح التذكرة ${t.ticketNo} بنجاح.`);
@@ -1937,7 +1989,7 @@
 
             const chatBox = document.getElementById('assistantChatBox');
             chatBox?.insertAdjacentHTML('beforeend', `
-                        <div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${prompt}</div>`);
+                                <div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${prompt}</div>`);
 
             let reply = '';
             if (prompt.includes('الأمنية') || prompt.includes('التدقيق')) {
@@ -1952,7 +2004,7 @@
 
             lastAssistantReply = reply;
             chatBox?.insertAdjacentHTML('beforeend', `
-                        <div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6 leading-relaxed">${reply}</div>`);
+                                <div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6 leading-relaxed">${reply}</div>`);
             if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
         }
 
@@ -2092,20 +2144,20 @@
             }
 
             container.innerHTML = notes.map((n) => `
-                        <div class="bg-white border ${n.pinned ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'} rounded-xl p-3 space-y-2">
-                            <div class="flex justify-between items-center text-[10px] text-slate-400">
-                                <span>${n.date}</span>
-                                ${n.pinned ? '<span class="text-amber-700 font-bold">📌 مثبتة</span>' : ''}
-                            </div>
-                            <p class="text-[11px] text-slate-800 leading-relaxed">${n.text}</p>
-                            <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px] font-bold">
-                                <div class="flex gap-2">
-                                    <button type="button" onclick="togglePinNote(${n.id})" class="text-amber-700 hover:underline">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
-                                    <button type="button" onclick="deleteQuickNote(${n.id})" class="text-rose-600 hover:underline">حذف</button>
-                                </div>
-                                <button type="button" onclick="convertNoteToTicket(${n.id})" class="text-blue-700 hover:underline">تحويل إلى تذكرة ←</button>
-                            </div>
-                        </div>`).join('');
+                                <div class="bg-white border ${n.pinned ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'} rounded-xl p-3 space-y-2">
+                                    <div class="flex justify-between items-center text-[10px] text-slate-400">
+                                        <span>${n.date}</span>
+                                        ${n.pinned ? '<span class="text-amber-700 font-bold">📌 مثبتة</span>' : ''}
+                                    </div>
+                                    <p class="text-[11px] text-slate-800 leading-relaxed">${n.text}</p>
+                                    <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px] font-bold">
+                                        <div class="flex gap-2">
+                                            <button type="button" onclick="togglePinNote(${n.id})" class="text-amber-700 hover:underline">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
+                                            <button type="button" onclick="deleteQuickNote(${n.id})" class="text-rose-600 hover:underline">حذف</button>
+                                        </div>
+                                        <button type="button" onclick="convertNoteToTicket(${n.id})" class="text-blue-700 hover:underline">تحويل إلى تذكرة ←</button>
+                                    </div>
+                                </div>`).join('');
         }
 
         handleRequestTypeChange();
