@@ -1,312 +1,746 @@
 ﻿@model SmartHR_Platform.Models.LoginViewModel
 @{
     Layout = null;
-    var demoAccounts = ViewBag.DemoAccounts as IReadOnlyList<SmartHR_Platform.Models.AuthenticatedUserSession>
-                       ?? Array.Empty<SmartHR_Platform.Models.AuthenticatedUserSession>();
-
-    string FormatAccountName(SmartHR_Platform.Models.AuthenticatedUserSession acc)
-    {
-        if (!string.IsNullOrWhiteSpace(acc.DisplayName))
-        {
-            var cleaned = new string(acc.DisplayName
-                .Where(c => !char.IsControl(c) && c != '\uFFFD')
-                .ToArray()).Trim();
-
-            bool hasWeirdGlyphs = cleaned.Any(c =>
-                !char.IsWhiteSpace(c) &&
-                !char.IsDigit(c) &&
-                !((c >= '\u0600' && c <= '\u06FF') ||
-                  (c >= '\u0750' && c <= '\u077F') ||
-                  (c >= '\u08A0' && c <= '\u08FF') ||
-                  (c >= 'A' && c <= 'Z') ||
-                  (c >= 'a' && c <= 'z')));
-
-            if (!string.IsNullOrWhiteSpace(cleaned) && !hasWeirdGlyphs)
-                return cleaned;
-        }
-
-        return (acc.Identifier ?? string.Empty).Trim().ToUpperInvariant() switch
-        {
-            "EMP-001" => "أحمد الخطيب",
-            "EMP-002" => "سارة العلي",
-            "EMP-003" => "خالد المنصور",
-            "EMP-004" => "عمر الخطيب",
-            _ => (acc.Role ?? "") switch
-            {
-                "Admin" => "مدير النظام",
-                "HR" => "مسؤول الموارد البشرية",
-                "Manager" => "المدير المباشر",
-                _ => "موظف"
-            }
-        };
-    }
 }
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
     <title>تسجيل الدخول | SmartHR Enterprise</title>
-
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
-
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
     <style>
-        * {
+        :root {
+            --navy: #142344;
+            --blue: #2458d8;
+            --blue-dark: #183faf;
+            --text: #263650;
+            --muted: #64748b;
+            --line: #dce4f0;
+            --field: #f8faff;
+            --white: #fff;
+            --error: #b42338;
+        }
+
+        *, *::before, *::after {
             box-sizing: border-box;
         }
 
+        html {
+            min-height: 100%;
+        }
+
         body {
-            font-family: 'Cairo', sans-serif;
-            background: #f5f7fc;
-            color: #172554;
+            margin: 0;
+            font-family: 'Cairo',Tahoma,Arial,sans-serif;
+            line-height: 1.75;
+            color: var(--text);
+            background: #fff;
+            min-height: 100vh;
+            min-height: 100dvh;
         }
 
-        .hero-bg {
-            background: radial-gradient(circle at 12% 18%, rgba(59,130,246,.24), transparent 32%), radial-gradient(circle at 88% 82%, rgba(99,102,241,.22), transparent 32%), linear-gradient(125deg, #0b1735 0%, #142b59 55%, #1e40af 100%);
+        h1, h2, p {
+            margin: 0;
         }
 
-        .glass {
-            background: rgba(255,255,255,.08);
-            border: 1px solid rgba(255,255,255,.15);
-            backdrop-filter: blur(15px);
+        a {
+            color: inherit;
+            text-decoration: none;
         }
 
-        .dot-pattern {
-            background-image: radial-gradient(rgba(255,255,255,.15) 1px, transparent 1px);
-            background-size: 23px 23px;
+        input, button {
+            font: inherit;
         }
 
-        .login-btn {
-            transition: .25s;
-        }
-
-            .login-btn:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 10px 24px rgba(30,64,175,.28);
+            button:focus-visible, a:focus-visible {
+                outline: 3px solid #729eff;
+                outline-offset: 4px;
             }
+
+        ::selection {
+            color: white;
+            background: var(--blue);
+        }
+
+        .layout {
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: grid;
+            grid-template-columns: minmax(0,1fr) minmax(0,.94fr);
+        }
+
+        .form-side {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            padding: 32px clamp(26px,5vw,78px) 23px;
+        }
+
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+        }
+
+        .brand {
+            display: inline-flex;
+            direction: ltr;
+            align-items: center;
+            gap: 11px;
+            flex-shrink: 0;
+        }
+
+        .brand-mark {
+            display: grid;
+            place-items: center;
+            border-radius: 13px;
+            width: 43px;
+            height: 43px;
+            background: linear-gradient(145deg,#4378f4,#17399b);
+            box-shadow: 0 8px 16px #2458d82b;
+            color: white;
+            font-size: 21px;
+            font-weight: 900;
+        }
+
+        .brand-name {
+            font-weight: 900;
+            font-size: 20px;
+            letter-spacing: -.7px;
+            line-height: 1.2;
+            color: var(--navy);
+            display: block;
+        }
+
+        .brand-caption {
+            color: var(--blue);
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 2.3px;
+            display: block;
+        }
+
+        .back {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 8px 12px;
+            min-height: 40px;
+            font-size: 12px;
+            font-weight: 800;
+            color: var(--muted);
+            transition: background .2s,border .2s,color .2s;
+        }
+
+            .back:hover {
+                background: #f1f5ff;
+                color: var(--blue);
+                border-color: #b4c7f3;
+            }
+
+        .main {
+            flex: 1;
+            display: grid;
+            place-items: center;
+            padding: 56px 0 44px;
+        }
+
+        .login {
+            width: min(100%,425px);
+        }
+
+        .form-intro {
+            margin-bottom: 30px;
+        }
+
+        .auth-mark {
+            display: grid;
+            place-items: center;
+            width: 53px;
+            height: 53px;
+            border-radius: 16px;
+            background: #edf3ff;
+            color: var(--blue);
+            position: relative;
+            margin-bottom: 19px;
+        }
+
+            .auth-mark::before {
+                content: "";
+                width: 15px;
+                height: 17px;
+                border: 2px solid currentColor;
+                border-bottom: 0;
+                border-radius: 11px 11px 0 0;
+                position: absolute;
+                top: 10px;
+            }
+
+            .auth-mark::after {
+                content: "";
+                width: 25px;
+                height: 19px;
+                border: 2px solid currentColor;
+                border-radius: 5px;
+                position: absolute;
+                top: 24px;
+                background: #edf3ff;
+            }
+
+        .form-intro h1 {
+            font-size: clamp(26px,3.3vw,40px);
+            font-weight: 900;
+            color: var(--navy);
+            line-height: 1.45;
+            letter-spacing: -.8px;
+            margin-bottom: 9px;
+        }
+
+        .form-intro p {
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.95;
+        }
+
+        .field {
+            margin-bottom: 22px;
+        }
+
+            .field label {
+                display: block;
+                font-size: 13px;
+                color: #33435e;
+                font-weight: 800;
+                margin-bottom: 8px;
+            }
+
+        .input-wrap {
+            position: relative;
+        }
+
+            .input-wrap input {
+                width: 100%;
+                height: 57px;
+                border: 1px solid #d4deed;
+                background: var(--field);
+                color: var(--navy);
+                font-size: 15px;
+                font-weight: 600;
+                border-radius: 12px;
+                outline: none;
+                padding: 12px 43px 12px 15px;
+                transition: border .2s,box-shadow .2s,background .2s;
+            }
+
+                .input-wrap input::placeholder {
+                    color: #7b8ba3;
+                    font-size: 13px;
+                    font-weight: 500;
+                }
+
+                .input-wrap input:hover {
+                    border-color: #b7c7e1;
+                }
+
+                .input-wrap input:focus {
+                    border-color: var(--blue);
+                    background: white;
+                    box-shadow: 0 0 0 4px #2458d813;
+                }
+
+                .input-wrap input:-webkit-autofill {
+                    -webkit-text-fill-color: var(--navy);
+                    box-shadow: 0 0 0 1000px #edf3ff inset;
+                }
+
+        .input-icon {
+            position: absolute;
+            right: 16px;
+            top: 50%;
+            width: 18px;
+            height: 20px;
+            transform: translateY(-50%);
+            color: #788ba6;
+            pointer-events: none;
+        }
+
+            .input-icon::before, .input-icon::after {
+                content: "";
+                position: absolute;
+            }
+
+        .identifier-icon::before {
+            width: 8px;
+            height: 8px;
+            border: 1.7px solid currentColor;
+            border-radius: 50%;
+            top: 1px;
+            right: 5px;
+        }
+
+        .identifier-icon::after {
+            width: 17px;
+            height: 9px;
+            border: 1.7px solid currentColor;
+            border-radius: 10px 10px 3px 3px;
+            bottom: 1px;
+            right: 0;
+        }
+
+        .key-icon::before {
+            width: 11px;
+            height: 11px;
+            border: 1.7px solid currentColor;
+            border-radius: 50%;
+            top: 3px;
+            right: 0;
+        }
+
+        .key-icon::after {
+            width: 10px;
+            height: 2px;
+            background: currentColor;
+            top: 12px;
+            right: 7px;
+            transform: rotate(45deg);
+            border-radius: 2px;
+        }
+
+        .password-wrap input {
+            padding-left: 81px;
+        }
+
+        .toggle {
+            position: absolute;
+            left: 7px;
+            top: 50%;
+            transform: translateY(-50%);
+            border: 0;
+            border-radius: 8px;
+            background: #eaf0fc;
+            color: var(--blue-dark);
+            font-size: 12px;
+            font-weight: 800;
+            min-width: 62px;
+            min-height: 39px;
+            padding: 7px 10px;
+            cursor: pointer;
+            transition: background .2s;
+        }
+
+            .toggle:hover {
+                background: #dbe6ff;
+            }
+
+        .validation {
+            color: var(--error);
+            font-size: 12px;
+            margin-top: 6px;
+            display: block;
+            font-weight: 700;
+        }
+
+        .field-validation-valid {
+            display: none;
+        }
+
+        .input-validation-error {
+            border-color: var(--error) !important;
+        }
+
+        .error {
+            color: var(--error);
+            border: 1px solid #f2c4cd;
+            background: #fff2f3;
+            margin-bottom: 22px;
+            border-radius: 10px;
+            padding: 12px 15px;
+            font-size: 13px;
+            overflow-wrap: anywhere;
+        }
+
+        .submit {
+            min-height: 55px;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            border: 0;
+            border-radius: 12px;
+            background: linear-gradient(100deg,#2052d3,#3469ed);
+            color: white;
+            font-weight: 900;
+            font-size: 14px;
+            cursor: pointer;
+            box-shadow: 0 10px 24px #2458d82a;
+            transition: background .2s,transform .2s,box-shadow .2s;
+        }
+
+            .submit:hover {
+                background: var(--blue-dark);
+                transform: translateY(-2px);
+                box-shadow: 0 15px 28px #2458d83b;
+            }
+
+            .submit:active {
+                transform: none;
+            }
+
+        .access-note {
+            margin-top: 26px;
+            padding: 18px 0 0;
+            border-top: 1px solid var(--line);
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.95;
+        }
+
+            .access-note strong {
+                display: block;
+                font-size: 13px;
+                color: var(--navy);
+                margin-bottom: 3px;
+                font-weight: 800;
+            }
+
+        .footer {
+            font-size: 11px;
+            color: var(--muted);
+            text-align: center;
+        }
+        /* CSS-only brand panel: no external assets */
+        .brand-side {
+            min-width: 0;
+            min-height: 640px;
+            position: relative;
+            padding: 16px 16px 16px 0;
+            display: flex;
+        }
+
+        .brand-panel {
+            width: 100%;
+            min-height: 100%;
+            position: relative;
+            isolation: isolate;
+            overflow: hidden;
+            border-radius: 27px;
+            background-color: #0c193c;
+            background-image: radial-gradient(ellipse at 15% 15%,#3566d347,transparent 55%),linear-gradient(145deg,#0c193c,#172d67 60%,#0f2459);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: clamp(30px,4.5vw,62px);
+        }
+
+            .brand-panel::before {
+                content: "";
+                position: absolute;
+                z-index: -2;
+                inset: 0;
+                background-image: linear-gradient(#ffffff06 1px,transparent 1px),linear-gradient(90deg,#ffffff06 1px,transparent 1px);
+                background-size: 36px 36px;
+                mask-image: linear-gradient(to bottom,#000,transparent 75%);
+                pointer-events: none;
+            }
+
+            .brand-panel::after {
+                content: "";
+                position: absolute;
+                width: 420px;
+                height: 420px;
+                top: -230px;
+                left: -180px;
+                z-index: -1;
+                border: 1px solid #ffffff25;
+                border-radius: 50%;
+                box-shadow: 0 0 0 34px #ffffff08,0 0 0 68px #ffffff05;
+                pointer-events: none;
+            }
+
+        .panel-content {
+            color: white;
+            position: relative;
+            max-width: 530px;
+        }
+
+        .panel-kicker {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            font-size: 12px;
+            font-weight: 800;
+            color: #abc8f8;
+            margin-bottom: 20px;
+        }
+
+            .panel-kicker::before {
+                content: "";
+                width: 24px;
+                height: 2px;
+                background: #93bbff;
+                border-radius: 4px;
+            }
+
+        .panel-content h2 {
+            font-size: clamp(27px,3.3vw,45px);
+            font-weight: 900;
+            line-height: 1.5;
+            letter-spacing: -.7px;
+            margin-bottom: 15px;
+        }
+
+            .panel-content h2 span {
+                color: #a6c9ff;
+            }
+
+        .panel-content > p {
+            color: #d6e4ff;
+            line-height: 2;
+            font-size: 14px;
+            max-width: 500px;
+        }
+
+        .panel-features {
+            display: grid;
+            gap: 11px;
+            margin-top: 30px;
+        }
+
+        .panel-feature {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            border: 1px solid #ffffff25;
+            background: #ffffff0c;
+            border-radius: 13px;
+            padding: 14px 15px;
+        }
+
+        .panel-feature-icon {
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            width: 37px;
+            height: 37px;
+            border-radius: 10px;
+            background: #ffffff14;
+            color: #aacaff;
+            font-size: 18px;
+            font-weight: 900;
+        }
+
+        .panel-feature h3 {
+            color: white;
+            font-size: 13px;
+            margin: 0;
+            font-weight: 800;
+        }
+
+        .panel-feature p {
+            color: #ceddf8;
+            font-size: 11px;
+            line-height: 1.8;
+            margin-top: 2px;
+        }
+
+        .panel-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px 18px;
+            padding-top: 22px;
+            margin-top: 27px;
+            border-top: 1px solid #ffffff30;
+            font-size: 12px;
+            font-weight: 700;
+            color: #dbe7ff;
+        }
+
+            .panel-meta span::before {
+                content: "✓";
+                color: #acd0ff;
+                margin-inline-end: 7px;
+                font-weight: 900;
+            }
+
+        .caps-warning {
+            font-size: 11px;
+            color: #94600f;
+            margin-top: 6px;
+            font-weight: 700;
+        }
+
+            .caps-warning[hidden] {
+                display: none;
+            }
+
+        @@media(max-width:1000px) {
+            .form-side {
+                padding-inline: 32px;
+            }
+
+            .brand-panel {
+                padding: 34px;
+            }
+
+            .panel-content h2 {
+                font-size: 30px;
+            }
+        }
+
+        @@media(max-width:760px) {
+            .layout {
+                grid-template-columns: 1fr;
+            }
+
+            .form-side {
+                min-height: 100vh;
+                min-height: 100dvh;
+                padding: 22px min(6vw,30px) 22px;
+            }
+
+            .brand-side {
+                display: none;
+            }
+
+            .main {
+                padding: 40px 0;
+            }
+        }
+
+        @@media(max-width:400px) {
+            .brand-mark {
+                width: 35px;
+                height: 35px;
+                font-size: 17px;
+            }
+
+            .brand-name {
+                font-size: 16px;
+            }
+
+            .brand-caption {
+                font-size: 8px;
+                letter-spacing: 1.4px;
+            }
+
+            .back {
+                min-height: 36px;
+                padding: 7px 9px;
+                font-size: 10px;
+            }
+
+            .form-intro h1 {
+                font-size: 29px;
+            }
+
+            .main {
+                padding: 32px 0;
+            }
+        }
+
+        @@media(prefers-reduced-motion:reduce) {
+            *, *::before, *::after {
+                transition: none !important;
+                animation: none !important;
+                scroll-behavior: auto !important;
+            }
+        }
     </style>
 </head>
+<body>
+    <div class="layout">
+        <div class="form-side">
+            <header class="header">
+                <a class="brand" asp-controller="Dashboard" asp-action="PublicHome" aria-label="SmartHR Enterprise - الرئيسية">
+                    <span class="brand-mark" aria-hidden="true">S</span><span><span class="brand-name">SmartHR</span><span class="brand-caption">ENTERPRISE</span></span>
+                </a>
+                <a class="back" asp-controller="Dashboard" asp-action="PublicHome"><span aria-hidden="true">→</span> العودة للرئيسية</a>
+            </header>
+            <main class="main">
+                <section class="login" aria-labelledby="loginHeading">
+                    <div class="form-intro">
+                        <div class="auth-mark" aria-hidden="true"></div>
+                        <h1 id="loginHeading">أهلاً بك من جديد.</h1>
+                        <p>أدخل بيانات حسابك المؤسسي للوصول إلى مساحة العمل الخاصة بك.</p>
+                    </div>
 
-<body class="min-h-screen flex flex-col hero-bg relative overflow-x-hidden">
+                    @if (!string.IsNullOrWhiteSpace(Model?.ErrorMessage))
+                    {
+                        <div class="error" role="alert">@Model.ErrorMessage</div>
+                    }
 
-    <div class="absolute inset-0 dot-pattern opacity-40 pointer-events-none"></div>
-    <div class="absolute -top-32 -left-20 w-96 h-96 bg-blue-400/10 rounded-full blur-3xl pointer-events-none"></div>
-    <div class="absolute bottom-0 right-0 w-96 h-96 bg-indigo-400/10 rounded-full blur-3xl pointer-events-none"></div>
-
-    <!-- HEADER -->
-    <header class="relative z-10 border-b border-white/10 bg-slate-950/20 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-5 lg:px-10 py-4 flex justify-between items-center gap-4">
-
-            <a asp-controller="Dashboard" asp-action="PublicHome" class="flex items-center gap-3">
-                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-700 flex items-center justify-center text-white shadow-lg border border-white/15">
-                    <i data-lucide="building-2" class="w-6 h-6"></i>
-                </div>
-
-                <div>
-                    <h1 class="text-lg font-black text-white tracking-tight">
-                        SmartHR <span class="text-blue-300">Enterprise</span>
-                    </h1>
-                    <p class="text-[10px] text-blue-200/80 font-bold">
-                        INTELLIGENT HUMAN CAPITAL MANAGEMENT
-                    </p>
-                </div>
-            </a>
-
-            <a asp-controller="Dashboard" asp-action="PublicHome"
-               class="glass text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 hover:bg-white/15 transition">
-                <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                العودة للرئيسية
-            </a>
-
+                    <form asp-controller="Dashboard" asp-action="Login" method="post" asp-antiforgery="true">
+                        <div class="field">
+                            <label asp-for="Identifier" for="loginIdentifier"></label>
+                            <div class="input-wrap">
+                                <span class="input-icon identifier-icon" aria-hidden="true"></span>
+                                <input asp-for="Identifier" id="loginIdentifier" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="أدخل المعرّف الوظيفي" aria-describedby="identifierValidation" required />
+                            </div>
+                            <span asp-validation-for="Identifier" id="identifierValidation" class="validation"></span>
+                        </div>
+                        <div class="field">
+                            <label asp-for="Password" for="loginPassword"></label>
+                            <div class="input-wrap password-wrap">
+                                <span class="input-icon key-icon" aria-hidden="true"></span>
+                                <input asp-for="Password" id="loginPassword" type="password" autocomplete="current-password" placeholder="أدخل كلمة المرور" aria-describedby="passwordValidation capsWarning" required />
+                                <button class="toggle" id="togglePassBtn" type="button" aria-controls="loginPassword" aria-label="إظهار كلمة المرور" aria-pressed="false">إظهار</button>
+                            </div>
+                            <span asp-validation-for="Password" id="passwordValidation" class="validation"></span>
+                            <p class="caps-warning" id="capsWarning" role="status" hidden>تنبيه: مفتاح Caps Lock مفعّل.</p>
+                        </div>
+                        <button class="submit" type="submit">تسجيل الدخول <span aria-hidden="true">←</span></button>
+                    </form>
+                    <div class="access-note">
+                        <strong>هل تحتاج إلى مساعدة في الدخول؟</strong>
+                        تواصل مع مسؤول الموارد البشرية أو مدير النظام لإدارة حسابك أو استعادة بيانات الدخول.
+                    </div>
+                </section>
+            </main>
+            <footer class="footer">جميع الحقوق محفوظة © @DateTime.Now.Year SmartHR Enterprise</footer>
         </div>
-    </header>
-
-    <!-- MAIN CONTENT -->
-    <main class="relative z-10 flex-1 flex items-center justify-center px-5 py-10 lg:py-14">
-        <div class="w-full max-w-5xl grid lg:grid-cols-12 rounded-3xl overflow-hidden shadow-2xl border border-white/15">
-
-            <!-- RIGHT BRANDING PANEL -->
-            <div class="hidden lg:flex lg:col-span-5 glass text-white p-9 flex-col justify-between">
-                <div>
-                    <div class="inline-flex items-center gap-2 bg-white/10 border border-white/15 px-3.5 py-1.5 rounded-full text-[11px] font-bold mb-6">
-                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                        بوابة الدخول الموحدة (SSO / RBAC)
+        <aside class="brand-side" aria-label="عن SmartHR Enterprise">
+            <div class="brand-panel">
+                <div class="panel-content">
+                    <p class="panel-kicker">منصة إدارة رأس المال البشري</p>
+                    <h2>رؤية أعمق.<br /><span>لمستقبل موظفيك.</span></h2>
+                    <p>منصة موحدة تجمع التحليلات الذكية وإدارة الموارد البشرية، للوصول إلى المعلومات والمهام بحسب صلاحياتك الوظيفية.</p>
+                    <div class="panel-features">
+                        <article class="panel-feature"><span class="panel-feature-icon" aria-hidden="true">▥</span><div><h3>تحليلات الموارد البشرية</h3><p>رؤية للمشاركة الوظيفية ومخاطر دوران العمل.</p></div></article>
+                        <article class="panel-feature"><span class="panel-feature-icon" aria-hidden="true">✓</span><div><h3>وصول بحسب الدور الوظيفي</h3><p>خدمات مخصصة وفق الصلاحيات المعتمدة.</p></div></article>
                     </div>
-
-                    <h2 class="text-2xl font-black leading-relaxed mb-4">
-                        أهلاً بك في منظومة
-                        <span class="text-blue-300">SmartHR Enterprise</span>
-                    </h2>
-
-                    <p class="text-xs text-blue-100/80 leading-7 mb-8">
-                        يتم توجيهك تلقائياً بعد التحقق إلى لوحة التحكم والصلاحيات المخصصة لدورك الوظيفي داخل المؤسسة.
-                    </p>
-
-                    <div class="space-y-4">
-                        <div class="flex items-start gap-3 bg-white/5 border border-white/10 rounded-2xl p-3.5">
-                            <div class="w-9 h-9 rounded-xl bg-blue-500/20 text-blue-300 flex items-center justify-center shrink-0">
-                                <i data-lucide="shield-check" class="w-5 h-5"></i>
-                            </div>
-                            <div>
-                                <p class="text-xs font-extrabold">حسابات مُدارة إدارياً</p>
-                                <p class="text-[11px] text-blue-200/75 mt-0.5">لا يُسمح بالتسجيل الذاتي حفاظاً على أمن البيانات المؤسسية.</p>
-                            </div>
-                        </div>
-
-                        <div class="flex items-start gap-3 bg-white/5 border border-white/10 rounded-2xl p-3.5">
-                            <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
-                                <i data-lucide="layers" class="w-5 h-5"></i>
-                            </div>
-                            <div>
-                                <p class="text-xs font-extrabold">عزل كامل للصلاحيات</p>
-                                <p class="text-[11px] text-blue-200/75 mt-0.5">تجربة مخصصة للموظف، المدير المباشر، الموارد البشرية، ومدير النظام.</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="pt-6 border-t border-white/10 flex items-center justify-between text-[11px] text-blue-200/75">
-                    <span>جلسة مشفّرة وآمنة</span>
-                    <span class="flex items-center gap-1.5 text-emerald-300 font-bold">
-                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                        النظام متصل
-                    </span>
+                    <div class="panel-meta"><span>حسابات مؤسسية</span><span>إدارة صلاحيات الوصول</span></div>
                 </div>
             </div>
-
-            <!-- LEFT LOGIN FORM CARD -->
-            <div class="lg:col-span-7 bg-white p-7 sm:p-10">
-
-                <div class="mb-7">
-                    <span class="inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 text-xs font-black px-3.5 py-1.5 rounded-full mb-3">
-                        <i data-lucide="lock" class="w-3.5 h-3.5"></i>
-                        تسجيل الدخول الآمن
-                    </span>
-                    <h3 class="text-2xl font-black text-slate-900">
-                        الدخول إلى البوابة المؤسسية
-                    </h3>
-                    <p class="text-xs text-slate-500 mt-1.5 leading-6">
-                        أدخل المعرّف الوظيفي وكلمة المرور المعتمدة من إدارة الموارد البشرية
-                    </p>
-                </div>
-
-                @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
-                {
-                    <div class="mb-5 flex items-center gap-2.5 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl text-xs font-bold">
-                        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
-                        <span>@Model.ErrorMessage</span>
-                    </div>
-                }
-
-                <form asp-action="Login" asp-controller="Dashboard" method="post" class="space-y-5">
-                    @Html.AntiForgeryToken()
-
-                    <div>
-                        <label asp-for="Identifier" class="block text-xs font-extrabold text-slate-700 mb-2"></label>
-                        <div class="relative">
-                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 pointer-events-none">
-                                <i data-lucide="id-card" class="w-4 h-4"></i>
-                            </span>
-                            <input asp-for="Identifier" id="loginIdentifier"
-                                   class="w-full pr-10 pl-4 py-3 rounded-xl border border-slate-200 bg-slate-50/70 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 transition"
-                                   placeholder="مثال: EMP-101 أو MGR-201 أو HR-301" />
-                        </div>
-                        <span asp-validation-for="Identifier" class="text-red-600 text-[11px] font-bold mt-1 block"></span>
-                    </div>
-
-                    <div>
-                        <label asp-for="Password" class="block text-xs font-extrabold text-slate-700 mb-2"></label>
-                        <div class="relative">
-                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 pointer-events-none">
-                                <i data-lucide="key-round" class="w-4 h-4"></i>
-                            </span>
-                            <input asp-for="Password" id="loginPassword" type="password"
-                                   class="w-full pr-10 pl-20 py-3 rounded-xl border border-slate-200 bg-slate-50/70 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 transition"
-                                   placeholder="أدخل كلمة المرور" />
-                            <button type="button" onclick="togglePassword()" id="togglePassBtn"
-                                    class="absolute inset-y-1.5 left-1.5 px-3 rounded-lg bg-slate-200/70 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition">
-                                إظهار
-                            </button>
-                        </div>
-                        <span asp-validation-for="Password" class="text-red-600 text-[11px] font-bold mt-1 block"></span>
-                    </div>
-
-                    <button type="submit"
-                            class="login-btn w-full bg-gradient-to-l from-blue-700 to-indigo-700 hover:from-blue-800 hover:to-indigo-800 text-white py-3.5 rounded-xl font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-700/20">
-                        <i data-lucide="log-in" class="w-4 h-4"></i>
-                        تسجيل الدخول
-                    </button>
-                </form>
-
-                @if (demoAccounts.Any())
-                {
-                    <div class="mt-7 pt-6 border-t border-slate-100">
-                        <div class="flex items-center justify-between mb-3">
-                            <span class="text-xs font-extrabold text-slate-600 flex items-center gap-1.5">
-                                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-blue-600"></i>
-                                اختصار تعبئة حسابات الاختبار:
-                            </span>
-                            <span class="text-[10px] text-slate-400 font-bold">بيئة التطوير</span>
-                        </div>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            @foreach (var acc in demoAccounts)
-                            {
-                                var displayName = FormatAccountName(acc);
-                                var badgeStyle = acc.Role switch
-                                {
-                                    "Employee" => "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100",
-                                    "Manager" => "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100",
-                                    "HR" => "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100",
-                                    _ => "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200"
-                                };
-
-                                <button type="button"
-                                        onclick="fillDemo('@acc.Identifier', '123456')"
-                                        class="flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-right transition @badgeStyle">
-                                    <div>
-                                        <p class="text-xs font-black">@displayName</p>
-                                        <p class="text-[10px] opacity-75 font-bold">@acc.Identifier</p>
-                                    </div>
-                                    <span class="text-[10px] font-black px-2 py-0.5 rounded-md bg-white/80">
-                                        @acc.Role
-                                    </span>
-                                </button>
-                            }
-                        </div>
-                    </div>
-                }
-            </div>
-        </div>
-    </main>
-
-    <!-- FOOTER -->
-    <footer class="relative z-10 border-t border-white/10 bg-slate-950/30 text-blue-100/70 py-4 text-center text-xs">
-        جميع الحقوق محفوظة © 2026 SmartHR Enterprise
-    </footer>
-
+        </aside>
+    </div>
     <script>
-        lucide.createIcons();
-
-        function togglePassword() {
+        (() => {
             const input = document.getElementById('loginPassword');
-            const btn = document.getElementById('togglePassBtn');
-            if (!input) return;
-            const isHidden = input.type === 'password';
-            input.type = isHidden ? 'text' : 'password';
-            if (btn) btn.textContent = isHidden ? 'إخفاء' : 'إظهار';
-        }
-
-        function fillDemo(id, pass) {
-            const idInput = document.getElementById('loginIdentifier');
-            const passInput = document.getElementById('loginPassword');
-            if (idInput) idInput.value = id;
-            if (passInput) passInput.value = pass;
-        }
+            const button = document.getElementById('togglePassBtn');
+            const warning = document.getElementById('capsWarning');
+            function updateCapsLock(e) {
+                warning.hidden = !e.getModifierState('CapsLock');
+            }
+            input.addEventListener('keydown', updateCapsLock);
+            input.addEventListener('keyup', updateCapsLock);
+            input.addEventListener('blur', () => { warning.hidden = true; });
+            button.addEventListener('click', () => {
+                const reveal = input.type === 'password';
+                input.type = reveal ? 'text' : 'password';
+                button.setAttribute('aria-pressed', String(reveal));
+                button.setAttribute('aria-label', reveal ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+                button.textContent = reveal ? 'إخفاء' : 'إظهار';
+            });
+        })();
     </script>
 </body>
 </html>

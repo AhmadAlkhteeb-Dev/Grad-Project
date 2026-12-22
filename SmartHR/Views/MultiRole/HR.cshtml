@@ -1,33 +1,783 @@
 ﻿@model SmartHR_Platform.Models.HrDashboardViewModel
 @{
     Layout = null;
+    var stabilityWidth = Math.Clamp((double)Model.CompanyStabilityIndex, 0, 100)
+        .ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var canCalculateRiskShare = Model.TotalEmployees > 0 &&
+        Model.CriticalAtRisk >= 0 && Model.CriticalAtRisk <= Model.TotalEmployees;
+    var riskShare = canCalculateRiskShare
+        ? (100.0 * (double)Model.CriticalAtRisk / (double)Model.TotalEmployees)
+        : 0.0;
+    var riskWidth = riskShare.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="utf-8">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <title>لوحة الموارد البشرية</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#112748" />
+    <title>لوحة الموارد البشرية - SmartHR</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" />
+    <style>
+        :root {
+            --navy: #102747;
+            --navy-dark: #0e1d38;
+            --blue: #2a60d5;
+            --blue-dark: #1745ad;
+            --blue-soft: #eaf2ff;
+            --ink: #1a2b46;
+            --muted: #61728c;
+            --line: #dee6f2;
+            --bg: #f3f6fb;
+            --white: #fff;
+            --risk: #b3314c;
+            --risk-soft: #fff0f3;
+            --shadow: 0 10px 30px rgba(23,46,86,.07);
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            scroll-padding-top: 24px;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg);
+            color: var(--ink);
+            font-family: "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;
+            line-height: 1.8;
+        }
+
+        h1, h2, h3, p {
+            margin: 0;
+        }
+
+        a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+            a:focus-visible {
+                outline: 3px solid #86a9f4;
+                outline-offset: 4px;
+            }
+
+        ::selection {
+            background: var(--blue);
+            color: white;
+        }
+
+        .container {
+            width: min(1260px,calc(100% - 64px));
+            margin-inline: auto;
+        }
+        /* Horizontal executive header */
+        .header {
+            background: #fff;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .header-inner {
+            min-height: 78px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+        }
+
+        .brand {
+            direction: ltr;
+            display: flex;
+            align-items: center;
+            gap: 11px;
+        }
+
+        .brand-mark {
+            width: 43px;
+            height: 43px;
+            display: grid;
+            place-items: center;
+            color: white;
+            background: linear-gradient(135deg,#4d80f2,#194ab5);
+            border-radius: 13px;
+            font-size: 23px;
+            font-weight: 700;
+            box-shadow: 0 7px 16px #2458d824;
+        }
+
+        .brand-name {
+            color: var(--navy);
+            font-size: 21px;
+            font-weight: 700;
+            letter-spacing: -.5px;
+            line-height: 1.2;
+            display: block;
+        }
+
+        .brand-caption {
+            display: block;
+            color: var(--blue);
+            font-size: 9px;
+            font-weight: 600;
+            letter-spacing: 2.2px;
+        }
+
+        .header-role {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--blue-dark);
+        }
+
+            .header-role::before {
+                content: "";
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: var(--blue);
+            }
+
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 9px 15px;
+            border-radius: 10px;
+            background: #fff;
+            border: 1px solid #d9e2f1;
+            color: var(--navy);
+            font-size: 13px;
+            font-weight: 600;
+            transition: background .2s,border-color .2s;
+        }
+
+            .back-link:hover {
+                background: #edf3ff;
+                border-color: #a7c0f1;
+            }
+        /* Analytics overview */
+        .main {
+            flex: 1;
+            padding-block: 30px 45px;
+        }
+
+        .overview {
+            position: relative;
+            isolation: isolate;
+            overflow: hidden;
+            border-radius: 20px;
+            background: linear-gradient(115deg,#102747,#1c4381);
+            color: white;
+            padding: 31px 35px;
+            margin-bottom: 25px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 25px;
+        }
+
+            .overview::before {
+                content: "";
+                position: absolute;
+                inset: 0;
+                background-image: linear-gradient(#ffffff05 1px,transparent 1px),linear-gradient(90deg,#ffffff05 1px,transparent 1px);
+                background-size: 31px 31px;
+                z-index: -1;
+                pointer-events: none;
+            }
+
+            .overview::after {
+                content: "";
+                position: absolute;
+                left: -95px;
+                top: -145px;
+                width: 290px;
+                height: 290px;
+                border: 1px solid #ffffff23;
+                border-radius: 50%;
+                box-shadow: 0 0 0 33px #ffffff09,0 0 0 65px #ffffff06;
+                z-index: -1;
+                pointer-events: none;
+            }
+
+            .overview h1 {
+                font-size: clamp(24px,3.3vw,37px);
+                line-height: 1.45;
+                font-weight: 700;
+                letter-spacing: -.3px;
+                max-width: 800px;
+            }
+
+            .overview p {
+                color: #d4e4ff;
+                font-size: 14px;
+                margin-top: 9px;
+                line-height: 1.9;
+            }
+
+        .overview-links {
+            position: relative;
+            display: flex;
+            gap: 9px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+            .overview-links a {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 13px;
+                font-weight: 600;
+                color: white;
+                background: #ffffff12;
+                border: 1px solid #ffffff38;
+                border-radius: 9px;
+                padding: 9px 14px;
+                transition: background .2s;
+                white-space: nowrap;
+            }
+
+                .overview-links a:hover {
+                    background: #ffffff26;
+                }
+        /* KPI cards */
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(2,minmax(0,1fr));
+            gap: 18px;
+            margin-bottom: 22px;
+        }
+
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            background: var(--white);
+            border: 1px solid var(--line);
+            border-radius: 17px;
+            padding: 24px 26px;
+            box-shadow: var(--shadow);
+            transition: border-color .2s,transform .2s,box-shadow .2s;
+        }
+
+            .metric:hover {
+                border-color: #b9cff4;
+                transform: translateY(-2px);
+                box-shadow: 0 14px 33px #172e5611;
+            }
+
+        .metric-risk:hover {
+            border-color: #edbdc9;
+        }
+
+        .metric h2 {
+            color: var(--muted);
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .metric strong {
+            color: var(--navy);
+            display: block;
+            font-size: clamp(30px,4vw,43px);
+            font-weight: 700;
+            line-height: 1.2;
+            margin-top: 8px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .metric-risk strong {
+            color: var(--risk);
+        }
+
+        .metric-icon {
+            width: 58px;
+            height: 58px;
+            flex-shrink: 0;
+            display: grid;
+            place-items: center;
+            background: var(--blue-soft);
+            color: var(--blue-dark);
+            position: relative;
+            border-radius: 16px;
+        }
+
+            .metric-icon::before, .metric-icon::after {
+                content: "";
+                position: absolute;
+            }
+
+        .team::before {
+            width: 13px;
+            height: 13px;
+            border: 2px solid currentColor;
+            border-radius: 50%;
+            top: 11px;
+            right: 15px;
+            box-shadow: 14px 3px 0 -2px var(--blue-soft),14px 3px 0 0 currentColor;
+        }
+
+        .team::after {
+            width: 27px;
+            height: 15px;
+            border: 2px solid currentColor;
+            border-radius: 12px 12px 4px 4px;
+            bottom: 11px;
+        }
+
+        .metric-risk .metric-icon {
+            background: var(--risk-soft);
+            color: var(--risk);
+        }
+
+        .risk-icon::before {
+            width: 27px;
+            height: 27px;
+            border: 2px solid currentColor;
+            border-radius: 50%;
+        }
+
+        .risk-icon::after {
+            content: "!";
+            font-size: 19px;
+            font-weight: 700;
+            line-height: 1;
+        }
+        /* Analytical panels */
+        .analysis-grid {
+            display: grid;
+            grid-template-columns: minmax(0,1.08fr) minmax(0,.92fr);
+            gap: 18px;
+            align-items: stretch;
+        }
+
+        .panel {
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            padding: 26px;
+            box-shadow: var(--shadow);
+            min-width: 0;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 14px;
+            padding-bottom: 17px;
+            border-bottom: 1px solid #ecf0f6;
+        }
+
+            .panel-header h2 {
+                color: var(--navy);
+                font-size: 20px;
+                font-weight: 700;
+                line-height: 1.45;
+            }
+
+            .panel-header p {
+                color: var(--muted);
+                font-size: 12px;
+                margin-top: 5px;
+                line-height: 1.8;
+            }
+
+        .stability-layout {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 28px 0 13px;
+        }
+
+        .gauge {
+            position: relative;
+            width: min(205px,64vw);
+            aspect-ratio: 1;
+            display: grid;
+            place-items: center;
+            border-radius: 50%;
+            background: #e5edfb;
+            background: conic-gradient(from 0deg,#285bd5 0%,#285bd5 var(--percentage),#e5edfb var(--percentage),#e5edfb 100%);
+            direction: ltr;
+        }
+
+            .gauge::before {
+                content: "";
+                position: absolute;
+                inset: 18px;
+                border-radius: 50%;
+                background: white;
+                border: 1px solid #edf2fb;
+            }
+
+        .gauge-content {
+            position: relative;
+            z-index: 1;
+            width: 75%;
+            text-align: center;
+        }
+
+        .gauge-number {
+            display: block;
+            color: var(--blue-dark);
+            font-size: clamp(31px,4vw,42px);
+            font-weight: 700;
+            line-height: 1.25;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .gauge-label {
+            direction: rtl;
+            color: var(--muted);
+            font-size: 12px;
+            margin-top: 5px;
+            display: block;
+        }
+
+        .gauge-scale {
+            display: flex;
+            justify-content: space-between;
+            width: min(205px,100%);
+            margin-top: 14px;
+            color: var(--muted);
+            font-size: 11px;
+            direction: ltr;
+        }
+
+        .balance-panel {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .risk-meter {
+            padding-block: 27px 20px;
+        }
+
+        .risk-heading {
+            display: flex;
+            align-items: end;
+            justify-content: space-between;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+            .risk-heading span {
+                color: var(--muted);
+                font-size: 13px;
+                font-weight: 600;
+            }
+
+            .risk-heading strong {
+                color: var(--risk);
+                font-size: 29px;
+                font-weight: 700;
+                line-height: 1.3;
+                direction: ltr;
+            }
+
+        .risk-track {
+            height: 13px;
+            border-radius: 20px;
+            overflow: hidden;
+            background: #f1e5e9;
+        }
+
+            .risk-track span {
+                display: block;
+                height: 100%;
+                background: linear-gradient(90deg,#a72d47,#df6b83);
+                border-radius: 20px;
+            }
+
+        .risk-equiv {
+            color: var(--muted);
+            font-size: 12px;
+            margin-top: 11px;
+        }
+
+        .risk-empty {
+            color: var(--muted);
+            font-size: 14px;
+            padding: 23px 0;
+        }
+
+        .cost-box {
+            flex: 1;
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            align-items: center;
+            background: #f4f7fd;
+            border: 1px solid #dfe8f8;
+            border-radius: 13px;
+            padding: 20px;
+        }
+
+            .cost-box h3 {
+                font-size: 15px;
+                color: var(--navy);
+                font-weight: 700;
+                margin-bottom: 6px;
+            }
+
+            .cost-box strong {
+                color: var(--blue-dark);
+                font-size: clamp(22px,3vw,34px);
+                font-weight: 700;
+                display: block;
+                direction: ltr;
+                text-align: right;
+                overflow-wrap: anywhere;
+                line-height: 1.4;
+            }
+
+            .cost-box p {
+                color: var(--muted);
+                font-size: 11px;
+                margin-top: 6px;
+            }
+
+        .cost-icon {
+            width: 44px;
+            height: 44px;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            border-radius: 10px;
+            background: #e6efff;
+            color: var(--blue-dark);
+            font-size: 24px;
+            font-weight: 700;
+        }
+
+        .footer {
+            border-top: 1px solid var(--line);
+            padding: 19px 0;
+            background: #fff;
+        }
+
+        .footer-inner {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .footer strong {
+            color: var(--navy);
+            font-weight: 700;
+        }
+
+        @@media(max-width:950px) {
+            .container {
+                width: calc(100% - 40px);
+            }
+
+            .overview {
+                flex-direction: column;
+                align-items: flex-start;
+                padding: 24px;
+                gap: 16px;
+            }
+
+            .analysis-grid {
+                gap: 12px;
+            }
+
+            .panel {
+                padding: 20px;
+            }
+        }
+
+        @@media(max-width:680px) {
+            .container {
+                width: calc(100% - 30px);
+            }
+
+            .header-inner {
+                min-height: 68px;
+                flex-wrap: wrap;
+                padding-block: 12px;
+                gap: 12px;
+            }
+
+            .header-role {
+                order: 3;
+                width: 100%;
+                font-size: 12px;
+            }
+
+            .brand-mark {
+                width: 37px;
+                height: 37px;
+                font-size: 19px;
+            }
+
+            .brand-name {
+                font-size: 17px;
+            }
+
+            .brand-caption {
+                font-size: 8px;
+                letter-spacing: 1.4px;
+            }
+
+            .back-link {
+                font-size: 11px;
+                padding: 8px 11px;
+            }
+
+            .main {
+                padding-block: 20px 30px;
+            }
+
+            .overview {
+                padding: 22px;
+                border-radius: 15px;
+            }
+
+            .metrics {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+
+            .analysis-grid {
+                grid-template-columns: 1fr;
+                gap: 14px;
+            }
+
+            .metric {
+                padding: 21px;
+            }
+
+            .panel {
+                padding: 20px;
+            }
+        }
+
+        @@media(prefers-reduced-motion:reduce) {
+            *, *::before, *::after {
+                scroll-behavior: auto !important;
+                transition: none !important;
+                animation: none !important;
+            }
+        }
+    </style>
 </head>
-<body class="bg-slate-950 text-white p-10 font-sans">
-    <div class="max-w-4xl mx-auto bg-slate-900 border border-slate-800 p-8 rounded-3xl">
-        <span class="bg-amber-500/20 text-amber-400 text-xs px-3 py-1 rounded-full font-bold">صلاحية الموارد البشرية (HR)</span>
-        <h1 class="text-2xl font-bold mt-4">لوحة تحليلات الشركة واستقرار الكفاءات</h1>
-        <div class="grid grid-cols-3 gap-4 mt-6">
-            <div class="p-4 bg-slate-950 rounded-2xl border border-slate-800 text-center">
-                <p class="text-xs text-slate-400">إجمالي الموظفين</p>
-                <p class="text-3xl font-black text-white mt-1">@Model.TotalEmployees</p>
+<body>
+    <header class="header">
+        <nav class="container header-inner" aria-label="التنقل الرئيسي">
+            <div class="brand" aria-label="SmartHR Enterprise">
+                <span class="brand-mark" aria-hidden="true">S</span>
+                <span><span class="brand-name">SmartHR</span><span class="brand-caption">ENTERPRISE</span></span>
             </div>
-            <div class="p-4 bg-slate-950 rounded-2xl border border-slate-800 text-center">
-                <p class="text-xs text-slate-400">الكفاءات المهددة</p>
-                <p class="text-3xl font-black text-rose-500 mt-1">@Model.CriticalAtRisk</p>
+            <span class="header-role">الموارد البشرية</span>
+            <a href="/MultiRole/PublicVisitor" class="back-link">العودة للرئيسية العامة <span aria-hidden="true">→</span></a>
+        </nav>
+    </header>
+
+    <main class="container main">
+        <header class="overview">
+            <div>
+                <h1>تحليلات الشركة واستقرار الكفاءات</h1>
+                <p>رؤية شاملة لأعداد الموظفين، ومؤشرات الاستقرار الوظيفي، ومخاطر مغادرة الكفاءات.</p>
             </div>
-            <div class="p-4 bg-slate-950 rounded-2xl border border-slate-800 text-center">
-                <p class="text-xs text-slate-400">مؤشر الاستقرار</p>
-                <p class="text-3xl font-black text-emerald-400 mt-1">@Model.CompanyStabilityIndex%</p>
-            </div>
+            <nav class="overview-links" aria-label="أقسام لوحة التحليل">
+                <a href="#workforce">مؤشرات الموظفين</a>
+                <a href="#stability">الاستقرار والمخاطر</a>
+            </nav>
+        </header>
+
+        <section id="workforce" class="metrics" aria-label="مؤشرات الموظفين">
+            <article class="metric">
+                <div><h2>إجمالي الموظفين</h2><strong>@Model.TotalEmployees</strong></div>
+                <span class="metric-icon team" aria-hidden="true"></span>
+            </article>
+            <article class="metric metric-risk">
+                <div><h2>الموظفون ذوو مخاطر المغادرة المرتفعة</h2><strong>@Model.CriticalAtRisk</strong></div>
+                <span class="metric-icon risk-icon" aria-hidden="true"></span>
+            </article>
+        </section>
+
+        <div class="analysis-grid">
+            <section class="panel" id="stability" aria-labelledby="stabilityTitle">
+                <div class="panel-header">
+                    <div>
+                        <h2 id="stabilityTitle">مؤشر استقرار الكفاءات</h2>
+                        <p>القيمة الحالية لمؤشر الاستقرار الوظيفي.</p>
+                    </div>
+                </div>
+                <div class="stability-layout">
+                    <div class="gauge" style="--percentage:@(stabilityWidth)%;">
+                        <div class="gauge-content">
+                            <strong class="gauge-number">@Model.CompanyStabilityIndex%</strong>
+                            <span class="gauge-label">مؤشر الاستقرار</span>
+                        </div>
+                    </div>
+                    <div class="gauge-scale" aria-hidden="true"><span>0%</span><span>100%</span></div>
+                </div>
+            </section>
+
+            <section class="panel balance-panel" aria-labelledby="riskTitle">
+                <div class="panel-header">
+                    <div>
+                        <h2 id="riskTitle">مخاطر الدوران الوظيفي وتكلفته</h2>
+                        <p>نسبة الحالات الحرجة والتكلفة التقديرية المسجلة.</p>
+                    </div>
+                </div>
+                @if (canCalculateRiskShare)
+                {
+                    <div class="risk-meter">
+                        <div class="risk-heading">
+                            <span>نسبة الموظفين ذوي المخاطر المرتفعة</span>
+                            <strong>@riskShare.ToString("0.#")%</strong>
+                        </div>
+                        <div class="risk-track" aria-hidden="true"><span style="width:@(riskWidth)%"></span></div>
+                        <p class="risk-equiv">@Model.CriticalAtRisk موظف من أصل @Model.TotalEmployees</p>
+                    </div>
+                }
+                else
+                {
+                    <p class="risk-empty">لا تتوفر أعداد متسقة كافية لحساب نسبة المخاطر.</p>
+                }
+                <div class="cost-box">
+                    <div>
+                        <h3>التكلفة التقديرية للدوران الوظيفي</h3>
+                        <strong>@Model.TotalTurnoverCost.ToString("C")</strong>
+                        <p>القيمة التقديرية حسب بيانات النظام.</p>
+                    </div>
+                    <span class="cost-icon" aria-hidden="true">≋</span>
+                </div>
+            </section>
         </div>
-        <a href="/MultiRole/PublicVisitor" class="block mt-6 text-center text-xs text-slate-500 hover:underline">← العودة للرئيسية العامة</a>
-    </div>
+    </main>
+    <footer class="footer">
+        <div class="container footer-inner">
+            <strong>SmartHR Enterprise</strong>
+            <span>لوحة تحليلات الموارد البشرية</span>
+        </div>
+    </footer>
 </body>
 </html>

@@ -1,24 +1,825 @@
 ﻿@model SmartHR_Platform.Models.ManagerDashboardViewModel
 @{
     Layout = null;
+    var pendingCount = Model.PendingTeamRequests?.Count ?? 0;
 }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="utf-8">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <title>لوحة المدير</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#24213e" />
+    <title>لوحة المدير - SmartHR</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" />
+    <style>
+        :root {
+            --sidebar: #25213f;
+            --sidebar-deep: #1d1a31;
+            --purple: #6650bb;
+            --purple-dark: #503b9d;
+            --purple-light: #f1edff;
+            --ink: #222640;
+            --muted: #687087;
+            --line: #e1e3ec;
+            --bg: #f5f5fa;
+            --white: #fff;
+            --amber: #a65a08;
+            --amber-light: #fff3df;
+            --shadow: 0 10px 30px rgba(33,30,62,.07);
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            scroll-padding-top: 22px;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            min-height: 100dvh;
+            background: var(--bg);
+            color: var(--ink);
+            line-height: 1.75;
+            font-family: "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;
+        }
+
+        h1, h2, h3, p, dl, dd {
+            margin: 0;
+        }
+
+        a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        button, input {
+            font: inherit;
+        }
+
+            a:focus-visible, button:focus-visible, input:focus-visible {
+                outline: 3px solid #b19af5;
+                outline-offset: 4px;
+            }
+
+        ::selection {
+            background: var(--purple);
+            color: white;
+        }
+
+        .workspace {
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: grid;
+            grid-template-columns: 248px minmax(0,1fr);
+        }
+        /* Manager navigation */
+        .sidebar {
+            position: sticky;
+            top: 0;
+            align-self: start;
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 30px;
+            padding: 27px 18px;
+            color: #f5f3ff;
+            background: linear-gradient(180deg,var(--sidebar),var(--sidebar-deep));
+            border-inline-end: 1px solid #3b3659;
+        }
+
+        .brand {
+            direction: ltr;
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            padding: 0 7px 24px;
+            border-bottom: 1px solid #ffffff20;
+        }
+
+        .brand-mark {
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            width: 42px;
+            height: 42px;
+            background: linear-gradient(150deg,#a995ef,#745aca);
+            color: white;
+            border-radius: 13px;
+            font-size: 22px;
+            font-weight: 700;
+            box-shadow: 0 7px 17px #0002;
+        }
+
+        .brand-title {
+            display: block;
+            font-size: 20px;
+            line-height: 1.2;
+            letter-spacing: -.5px;
+            font-weight: 700;
+        }
+
+        .brand-caption {
+            color: #c3b9e8;
+            font-size: 9px;
+            font-weight: 600;
+            letter-spacing: 2px;
+        }
+
+        .manager-profile {
+            margin-top: 24px;
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            padding: 12px;
+            background: #ffffff0c;
+            border: 1px solid #ffffff20;
+            border-radius: 13px;
+        }
+
+        .profile-mark {
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            color: #ece6ff;
+            background: #4a416d;
+            font-weight: 700;
+            font-size: 18px;
+        }
+
+        .manager-profile div {
+            min-width: 0;
+        }
+
+        .manager-profile strong {
+            display: block;
+            color: white;
+            font-size: 13px;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+
+        .manager-profile p {
+            font-size: 11px;
+            color: #c4badf;
+        }
+
+        .navigation {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            margin-top: 30px;
+        }
+
+        .nav-link {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            color: #d5d0e8;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 11px 13px;
+            transition: background .2s,color .2s;
+        }
+
+            .nav-link:hover, .nav-link.active {
+                color: white;
+                background: #493c73;
+                border-color: #62528e;
+            }
+
+            .nav-link span:last-child {
+                color: #d6c5ff;
+            }
+
+        .back-link {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 13px;
+            border: 1px solid #ffffff26;
+            border-radius: 10px;
+            color: #ddd6ef;
+            font-size: 12px;
+            font-weight: 600;
+            transition: background .2s;
+        }
+
+            .back-link:hover {
+                background: #ffffff16;
+            }
+        /* Main management area */
+        .content {
+            min-width: 0;
+            width: 100%;
+            max-width: 1380px;
+            margin-inline: auto;
+            padding: 36px 38px 50px;
+        }
+
+        .page-header {
+            position: relative;
+            isolation: isolate;
+            overflow: hidden;
+            margin-bottom: 23px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 26px;
+            border: 1px solid #dfdaef;
+            border-radius: 19px;
+            background: linear-gradient(115deg,#ffffff 0%,#f2eefe 100%);
+            padding: 31px;
+        }
+
+            .page-header::after {
+                content: "";
+                position: absolute;
+                width: 230px;
+                height: 230px;
+                left: -114px;
+                bottom: -136px;
+                border: 1px solid #d5c8f8;
+                border-radius: 50%;
+                box-shadow: 0 0 0 30px #d9cef52f,0 0 0 61px #d9cef526;
+                z-index: -1;
+                pointer-events: none;
+            }
+
+        .heading-label {
+            color: var(--purple-dark);
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 7px;
+        }
+
+        .page-header h1 {
+            font-size: clamp(25px,3vw,38px);
+            font-weight: 700;
+            letter-spacing: -.4px;
+            line-height: 1.4;
+            overflow-wrap: anywhere;
+        }
+
+        .page-header p:not(.heading-label) {
+            margin-top: 11px;
+            color: var(--muted);
+            font-size: 14px;
+            max-width: 620px;
+        }
+
+        .header-link {
+            white-space: nowrap;
+            border: 1px solid #d2c8ef;
+            border-radius: 10px;
+            background: white;
+            color: var(--purple-dark);
+            font-size: 13px;
+            font-weight: 700;
+            padding: 10px 17px;
+            transition: background .2s,transform .2s;
+        }
+
+            .header-link:hover {
+                background: var(--purple-light);
+                transform: translateY(-2px);
+            }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(2,minmax(0,1fr));
+            gap: 17px;
+            margin-bottom: 27px;
+        }
+
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            position: relative;
+            background: var(--white);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+            .metric::before {
+                content: "";
+                width: 4px;
+                background: var(--purple);
+                inset: 16px 0 16px auto;
+                position: absolute;
+                border-radius: 4px;
+            }
+
+            .metric.pending::before {
+                background: #d89136;
+            }
+
+            .metric dt {
+                color: var(--muted);
+                font-size: 14px;
+                font-weight: 600;
+            }
+
+            .metric dd {
+                font-size: clamp(29px,4vw,42px);
+                color: var(--purple-dark);
+                font-weight: 700;
+                line-height: 1.25;
+                margin-top: 7px;
+            }
+
+            .metric.pending dd {
+                color: var(--amber);
+            }
+
+        .metric-icon {
+            position: relative;
+            width: 55px;
+            height: 55px;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            background: var(--purple-light);
+            border-radius: 15px;
+            color: var(--purple-dark);
+        }
+
+            .metric-icon::before, .metric-icon::after {
+                content: "";
+                position: absolute;
+            }
+
+        .team-icon::before {
+            width: 12px;
+            height: 12px;
+            border: 2px solid currentColor;
+            border-radius: 50%;
+            right: 14px;
+            top: 10px;
+            box-shadow: 13px 3px 0 -2px var(--purple-light),13px 3px 0 0 currentColor;
+        }
+
+        .team-icon::after {
+            width: 27px;
+            height: 14px;
+            border: 2px solid currentColor;
+            border-radius: 12px 12px 4px 4px;
+            bottom: 11px;
+        }
+
+        .metric.pending .metric-icon {
+            background: var(--amber-light);
+            color: var(--amber);
+        }
+
+        .clock-icon::before {
+            width: 27px;
+            height: 27px;
+            border: 2px solid currentColor;
+            border-radius: 50%;
+        }
+
+        .clock-icon::after {
+            width: 9px;
+            height: 10px;
+            border-left: 2px solid currentColor;
+            border-bottom: 2px solid currentColor;
+            top: 17px;
+            left: 27px;
+        }
+        /* Read-only request list */
+        .requests {
+            background: white;
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        .requests-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 17px;
+            padding: 25px 27px;
+            border-bottom: 1px solid var(--line);
+        }
+
+            .requests-header h2 {
+                font-size: 21px;
+                font-weight: 700;
+                line-height: 1.4;
+            }
+
+            .requests-header p {
+                font-size: 13px;
+                color: var(--muted);
+                margin-top: 5px;
+            }
+
+        .search {
+            max-width: 100%;
+            min-width: 200px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+            .search label {
+                font-size: 12px;
+                color: #55556d;
+                font-weight: 600;
+            }
+
+            .search input {
+                width: 245px;
+                max-width: 100%;
+                background: #f8f8fc;
+                border: 1px solid #d8d8e7;
+                border-radius: 10px;
+                padding: 9px 13px;
+                color: var(--ink);
+                font-size: 14px;
+            }
+
+                .search input:focus {
+                    background: white;
+                    border-color: var(--purple);
+                    outline: none;
+                    box-shadow: 0 0 0 3px #6650bb1c;
+                }
+
+        .request-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .request-row {
+            display: flex;
+            gap: 15px;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 20px 27px;
+            border-bottom: 1px solid #ececf3;
+            transition: background .2s;
+        }
+
+            .request-row:last-child {
+                border-bottom: 0;
+            }
+
+            .request-row:hover {
+                background: #faf9ff;
+            }
+
+        .request-body {
+            display: flex;
+            align-items: flex-start;
+            gap: 13px;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .request-bullet {
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: var(--purple-light);
+            position: relative;
+        }
+
+            .request-bullet::before {
+                content: "";
+                position: absolute;
+                width: 14px;
+                height: 18px;
+                border: 1.8px solid var(--purple);
+                border-radius: 3px;
+            }
+
+            .request-bullet::after {
+                content: "";
+                position: absolute;
+                width: 7px;
+                height: 2px;
+                background: var(--purple);
+                box-shadow: 0 4px 0 var(--purple);
+                top: 15px;
+            }
+
+        .request-text {
+            color: var(--ink);
+            font-size: 15px;
+            line-height: 1.9;
+            overflow-wrap: anywhere;
+            min-width: 0;
+            padding-top: 4px;
+            white-space: pre-wrap;
+        }
+
+        .request-status {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 7px;
+            background: var(--amber-light);
+            color: var(--amber);
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+            .request-status::before {
+                content: "";
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: #dc8c2c;
+            }
+
+        .empty {
+            padding: 48px 20px;
+            color: var(--muted);
+            text-align: center;
+        }
+
+        .empty-icon {
+            position: relative;
+            display: grid;
+            place-items: center;
+            margin: 0 auto 14px;
+            width: 54px;
+            height: 54px;
+            border-radius: 15px;
+            color: var(--purple);
+            background: var(--purple-light);
+            font-size: 25px;
+            font-weight: 700;
+        }
+
+        .empty strong {
+            display: block;
+            color: var(--ink);
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        .footer {
+            padding-top: 25px;
+            color: var(--muted);
+            font-size: 12px;
+            text-align: center;
+        }
+
+        @@media(max-width:1000px) {
+            .workspace {
+                grid-template-columns: 215px minmax(0,1fr);
+            }
+
+            .content {
+                padding: 25px;
+            }
+
+            .page-header {
+                padding: 24px;
+            }
+
+            .metrics {
+                gap: 12px;
+            }
+
+            .metric {
+                padding: 20px;
+            }
+        }
+
+        @@media(max-width:760px) {
+            .workspace {
+                grid-template-columns: 1fr;
+            }
+
+            .sidebar {
+                position: relative;
+                min-height: auto;
+                padding: 17px 20px;
+                gap: 16px;
+            }
+
+            .brand {
+                padding: 0 0 14px;
+            }
+
+            .manager-profile {
+                margin-top: 15px;
+            }
+
+            .navigation {
+                flex-direction: row;
+                flex-wrap: wrap;
+                margin-top: 17px;
+            }
+
+            .back-link {
+                width: 100%;
+            }
+
+            .content {
+                padding: 22px 16px 35px;
+            }
+
+            .page-header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 15px;
+            }
+
+            .requests-header {
+                padding: 19px;
+            }
+
+            .request-row {
+                padding: 17px 19px;
+            }
+        }
+
+        @@media(max-width:440px) {
+            .metrics {
+                grid-template-columns: 1fr;
+            }
+
+            .metric {
+                padding: 19px;
+            }
+
+            .page-header {
+                padding: 19px;
+            }
+
+            .request-row {
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .request-status {
+                align-self: flex-start;
+                margin-inline-start: 49px;
+            }
+
+            .search, .search input {
+                min-width: 0;
+                width: 100%;
+            }
+        }
+
+        @@media(prefers-reduced-motion:reduce) {
+            *, *::before, *::after {
+                scroll-behavior: auto !important;
+                transition: none !important;
+                animation: none !important;
+            }
+        }
+    </style>
 </head>
-<body class="bg-slate-950 text-white p-10 font-sans">
-    <div class="max-w-2xl mx-auto bg-slate-900 border border-slate-800 p-8 rounded-3xl">
-        <span class="bg-indigo-500/20 text-indigo-400 text-xs px-3 py-1 rounded-full font-bold">صلاحية مدير مباشر (Manager)</span>
-        <h1 class="text-2xl font-bold mt-4">إدارة الفريق: @Model.ManagerName</h1>
-        <p class="text-slate-400 text-sm mt-1">إجمالي أعضاء الفريق تحت إشرافك: @Model.TeamSize موظف</p>
-        <div class="mt-6 p-4 bg-slate-950 rounded-xl border border-slate-800">
-            <p class="text-sm font-bold text-cyan-400 mb-2">طلبات الفريق المعلقة:</p>
-            <p class="text-xs text-slate-500">لا توجد طلبات جديدة تتطلب قرارك حالياً.</p>
-        </div>
-        <a href="/MultiRole/PublicVisitor" class="block mt-6 text-center text-xs text-slate-500 hover:underline">← العودة للرئيسية العامة</a>
+<body>
+    <div class="workspace">
+        <aside class="sidebar" aria-label="قائمة المدير">
+            <div>
+                <div class="brand">
+                    <span class="brand-mark" aria-hidden="true">S</span>
+                    <span><span class="brand-title">SmartHR</span><span class="brand-caption">ENTERPRISE</span></span>
+                </div>
+                <div class="manager-profile">
+                    <span class="profile-mark" aria-hidden="true">م</span>
+                    <div><strong>@Model.ManagerName</strong><p>المدير المباشر</p></div>
+                </div>
+                <nav class="navigation" aria-label="التنقل داخل لوحة المدير">
+                    <a class="nav-link active" href="#overview"><span>نظرة عامة</span><span aria-hidden="true">◉</span></a>
+                    <a class="nav-link" href="#teamRequests"><span>طلبات الفريق قيد المراجعة</span><span>@pendingCount</span></a>
+                </nav>
+            </div>
+            <a href="/MultiRole/PublicVisitor" class="back-link"><span>العودة للرئيسية العامة</span><span aria-hidden="true">→</span></a>
+        </aside>
+
+        <main class="content" id="overview">
+            <header class="page-header">
+                <div>
+                    <p class="heading-label">مساحة عمل المدير المباشر</p>
+                    <h1>إدارة الفريق: @Model.ManagerName</h1>
+                    <p>تابع حجم فريقك واطّلع على الطلبات الوظيفية التي تنتظر المراجعة.</p>
+                </div>
+                <a class="header-link" href="#teamRequests">عرض طلبات الفريق ←</a>
+            </header>
+
+            <dl class="metrics" aria-label="مؤشرات الفريق">
+                <div class="metric">
+                    <div><dt>حجم الفريق النشط</dt><dd>@Model.TeamSize</dd></div>
+                    <span class="metric-icon team-icon" aria-hidden="true"></span>
+                </div>
+                <div class="metric pending">
+                    <div><dt>الطلبات الوظيفية قيد المراجعة</dt><dd>@pendingCount</dd></div>
+                    <span class="metric-icon clock-icon" aria-hidden="true"></span>
+                </div>
+            </dl>
+
+            <section class="requests" id="teamRequests" aria-labelledby="requestsTitle">
+                <div class="requests-header">
+                    <div>
+                        <h2 id="requestsTitle">طلبات الفريق الوظيفية المعلّقة</h2>
+                        <p>عدد الطلبات المسجلة بانتظار المراجعة: @pendingCount</p>
+                    </div>
+                    @if (pendingCount > 0)
+                    {
+                        <div class="search">
+                            <label for="managerRequestSearch">البحث داخل الطلبات</label>
+                            <input id="managerRequestSearch" type="search" placeholder="ابحث في نص الطلب..." autocomplete="off" />
+                        </div>
+                    }
+                </div>
+
+                @if (pendingCount > 0)
+                {
+                    <ul class="request-list" id="managerRequestsList">
+                        @foreach (var req in Model.PendingTeamRequests!)
+                        {
+                            <li class="request-row">
+                                <div class="request-body">
+                                    <span class="request-bullet" aria-hidden="true"></span>
+                                    <span class="request-text">@req</span>
+                                </div>
+                                <span class="request-status">قيد المراجعة</span>
+                            </li>
+                        }
+                    </ul>
+                    <div class="empty" id="managerSearchEmpty" role="status" hidden>
+                        <strong>لا توجد نتائج مطابقة</strong>
+                        جرّب البحث باستخدام كلمات أخرى.
+                    </div>
+                }
+                else
+                {
+                    <div class="empty">
+                        <span class="empty-icon" aria-hidden="true">✓</span>
+                        <strong>لا توجد طلبات معلّقة حالياً</strong>
+                        لا توجد طلبات جديدة تتطلب قرارك في الوقت الحالي.
+                    </div>
+                }
+            </section>
+            <footer class="footer">SmartHR Enterprise — مساحة عمل المدير المباشر</footer>
+        </main>
     </div>
+    <script>
+        (() => {
+            const searchInput = document.getElementById('managerRequestSearch');
+            const emptyState = document.getElementById('managerSearchEmpty');
+            if (searchInput && emptyState) {
+                const rows = [...document.querySelectorAll('#managerRequestsList .request-row')];
+                searchInput.addEventListener('input', () => {
+                    const query = searchInput.value.trim().toLocaleLowerCase();
+                    let matches = 0;
+                    for (const row of rows) {
+                        const text = row.querySelector('.request-text')?.textContent || '';
+                        const visible = text.toLocaleLowerCase().includes(query);
+                        row.hidden = !visible;
+                        if (visible) matches++;
+                    }
+                    emptyState.hidden = matches > 0;
+                });
+            }
+            const navLinks = document.querySelectorAll('.navigation .nav-link');
+            navLinks.forEach(link => link.addEventListener('click', () => {
+                navLinks.forEach(item => item.classList.toggle('active', item === link));
+            }));
+        })();
+    </script>
 </body>
 </html>

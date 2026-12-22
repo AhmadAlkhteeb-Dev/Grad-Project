@@ -5,22 +5,681 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="utf-8">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <title>الرئيسية - الزائر</title>
-</head>
-<body class="bg-slate-950 text-white p-10 font-sans flex items-center justify-center min-h-screen">
-    <div class="max-w-xl mx-auto text-center bg-slate-900 border border-slate-800 p-10 rounded-3xl shadow-2xl">
-        <span class="bg-cyan-500/20 text-cyan-400 text-xs px-3 py-1 rounded-full font-bold">بوابة الزوار العامّة</span>
-        <h1 class="text-3xl font-black mt-4 text-white">@Model.PlatformTitle</h1>
-        <p class="text-slate-400 text-sm mt-3 leading-relaxed">@Model.PublicMessage</p>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101d3d" />
+    <title>الرئيسية - الزائر - SmartHR</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" />
+    <style>
+        :root {
+            --navy: #101d3d;
+            --blue: #2859d8;
+            --blue-light: #a6c3ff;
+            --ink: #172842;
+            --muted: #596a86;
+            --line: #e0e6f0;
+            --background: #f5f7fc;
+            --surface: #ffffff;
+            --shadow: 0 18px 50px rgba(18,38,76,.10);
+        }
 
-        <div class="mt-8 grid grid-cols-2 gap-3">
-            <a href="/MultiRole/Employee" class="p-3 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-xs transition">دخول بوابة الموظف</a>
-            <a href="/MultiRole/Manager" class="p-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-xs transition">دخول لوحة المدير</a>
-            <a href="/MultiRole/HR" class="p-3 rounded-xl bg-amber-600 hover:bg-amber-500 font-bold text-xs transition">دخول قسم الـ HR</a>
-            <a href="/MultiRole/PublicVisitor" class="p-3 rounded-xl bg-slate-800 font-bold text-xs text-slate-400">الصفحة العامة</a>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            font-family: "IBM Plex Sans Arabic", Tahoma, Arial, sans-serif;
+            font-size: 16px;
+            line-height: 1.8;
+            background: var(--background);
+            color: var(--ink);
+        }
+
+        h1, h2, h3, p {
+            margin: 0;
+        }
+
+        a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+            a:focus-visible {
+                outline: 3px solid #769dff;
+                outline-offset: 5px;
+            }
+
+        ::selection {
+            background: var(--blue);
+            color: #fff;
+        }
+
+        .container {
+            width: min(1160px, calc(100% - 56px));
+            margin-inline: auto;
+        }
+        /* Top navigation */
+        .masthead {
+            position: relative;
+            isolation: isolate;
+            overflow: hidden;
+            background: linear-gradient(128deg,#101b38 4%,#182c5b 57%,#254cb1 100%);
+            color: white;
+        }
+
+            .masthead::before {
+                content: "";
+                position: absolute;
+                inset: 0;
+                z-index: -1;
+                pointer-events: none;
+                background: radial-gradient(ellipse at 0% 85%,#5c8df43b,transparent 55%), repeating-linear-gradient(90deg,transparent 0 58px,#ffffff08 58px 59px);
+            }
+
+            .masthead::after {
+                content: "";
+                position: absolute;
+                width: 460px;
+                height: 460px;
+                inset: -290px auto auto -115px;
+                border-radius: 50%;
+                border: 1px solid #ffffff20;
+                box-shadow: 0 0 0 45px #ffffff08, 0 0 0 90px #ffffff05;
+                z-index: -1;
+                pointer-events: none;
+            }
+
+        .nav {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            min-height: 82px;
+            border-bottom: 1px solid #ffffff25;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            direction: ltr;
+        }
+
+        .brand-mark {
+            width: 43px;
+            height: 43px;
+            display: grid;
+            place-items: center;
+            color: #19439f;
+            background: #fff;
+            border-radius: 13px;
+            font-weight: 700;
+            font-size: 24px;
+            box-shadow: 0 6px 20px #06152d35;
+        }
+
+        .brand-name {
+            display: block;
+            color: white;
+            font-size: 21px;
+            font-weight: 700;
+            letter-spacing: -.5px;
+            line-height: 1.2;
+        }
+
+        .brand-sub {
+            display: block;
+            font-size: 10px;
+            letter-spacing: 2px;
+            color: #abc5ff;
+            font-weight: 600;
+        }
+
+        .login-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 11px;
+            min-height: 44px;
+            padding: 8px 20px;
+            font-size: 14px;
+            font-weight: 700;
+            border: 1px solid #fff;
+            background: #fff;
+            color: #1b3b85;
+            border-radius: 11px;
+            transition: background .2s, transform .2s, box-shadow .2s;
+        }
+
+            .login-link:hover {
+                background: #e4edff;
+                transform: translateY(-2px);
+                box-shadow: 0 9px 22px #07162e42;
+            }
+        /* Public hero */
+        .hero {
+            display: grid;
+            grid-template-columns: minmax(0,1fr) minmax(210px,.37fr);
+            align-items: center;
+            gap: 55px;
+            padding-block: 78px 108px;
+            min-height: 385px;
+        }
+
+        .hero-text {
+            max-width: 770px;
+        }
+
+        .hero-eyebrow {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 9px;
+            color: #c6d9ff;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 18px;
+        }
+
+            .hero-eyebrow::before {
+                content: "";
+                width: 24px;
+                height: 2px;
+                background: var(--blue-light);
+                border-radius: 10px;
+            }
+
+        .registered {
+            color: #fff;
+            border: 1px solid #ffffff45;
+            background: #ffffff13;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+        }
+
+        .hero h1 {
+            font-size: clamp(31px,4.6vw,57px);
+            letter-spacing: -.6px;
+            font-weight: 700;
+            line-height: 1.32;
+            color: white;
+            overflow-wrap: anywhere;
+        }
+
+        .hero p {
+            margin-top: 18px;
+            font-size: clamp(15px,1.65vw,18px);
+            line-height: 2;
+            color: #d7e4ff;
+            max-width: 720px;
+            overflow-wrap: anywhere;
+        }
+
+        .hero-visual {
+            display: grid;
+            place-items: center;
+            min-width: 0;
+            position: relative;
+            height: 210px;
+            isolation: isolate;
+        }
+
+        .orbit {
+            border: 1px solid #b8d0ff48;
+            width: 204px;
+            height: 204px;
+            border-radius: 50%;
+            position: absolute;
+            transform: rotate(-18deg);
+        }
+
+            .orbit.inner {
+                width: 154px;
+                height: 154px;
+                border-style: dashed;
+                opacity: .85;
+            }
+
+        .visual-core {
+            width: 104px;
+            height: 104px;
+            display: grid;
+            place-items: center;
+            border: 1px solid #cedeff70;
+            border-radius: 27px;
+            background: #ffffff16;
+            box-shadow: 0 16px 45px #071b5340, inset 0 0 20px #ffffff13;
+            transform: rotate(-9deg);
+        }
+
+            .visual-core b {
+                font-size: 48px;
+                color: #fff;
+                transform: rotate(9deg);
+            }
+
+        .orbit-point {
+            width: 13px;
+            height: 13px;
+            border: 3px solid #a7c4ff;
+            background: #fff;
+            border-radius: 50%;
+            position: absolute;
+            box-shadow: 0 0 12px #a4c7ff;
+        }
+
+            .orbit-point.p1 {
+                top: 17px;
+                right: 38px;
+            }
+
+            .orbit-point.p2 {
+                bottom: 26px;
+                left: 28px;
+            }
+        /* Workspaces */
+        .main {
+            flex: 1;
+            position: relative;
+            z-index: 1;
+            margin-top: -51px;
+            padding-bottom: 52px;
+        }
+
+        .workspace-surface {
+            padding: 30px;
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 24px;
+            box-shadow: var(--shadow);
+        }
+
+        .section-heading {
+            display: flex;
+            align-items: end;
+            justify-content: space-between;
+            gap: 16px;
+            margin-bottom: 23px;
+        }
+
+            .section-heading h2 {
+                font-size: clamp(22px,2.6vw,30px);
+                color: var(--ink);
+                line-height: 1.4;
+                font-weight: 700;
+            }
+
+            .section-heading p {
+                font-size: 14px;
+                color: var(--muted);
+                line-height: 1.75;
+            }
+
+        .portal-grid {
+            display: grid;
+            grid-template-columns: repeat(3,minmax(0,1fr));
+            gap: 15px;
+        }
+
+        .portal {
+            --accent: #2859d8;
+            --tint: #eaf1ff;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            min-height: 235px;
+            padding: 23px;
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            background: #fff;
+            overflow: hidden;
+            position: relative;
+            transition: transform .25s, box-shadow .25s, border-color .25s;
+        }
+
+            .portal.manager {
+                --accent: #6451b7;
+                --tint: #f1edff;
+            }
+
+            .portal.hr {
+                --accent: #28517e;
+                --tint: #eaf1f9;
+            }
+
+            .portal::after {
+                content: "";
+                position: absolute;
+                inset: 0 0 auto;
+                height: 4px;
+                background: var(--accent);
+                transform-origin: right;
+                transform: scaleX(.28);
+                transition: transform .25s;
+            }
+
+            .portal:hover {
+                transform: translateY(-5px);
+                border-color: var(--accent);
+                box-shadow: 0 13px 30px #1e355f16;
+            }
+
+                .portal:hover::after, .portal:focus-visible::after {
+                    transform: scaleX(1);
+                }
+
+        .role-icon {
+            position: relative;
+            display: grid;
+            place-items: center;
+            width: 54px;
+            height: 54px;
+            border-radius: 16px;
+            background: var(--tint);
+            color: var(--accent);
+            margin-bottom: 20px;
+        }
+
+            .role-icon::before, .role-icon::after {
+                position: absolute;
+                content: "";
+            }
+
+        .person::before {
+            width: 12px;
+            height: 12px;
+            border: 2px solid currentColor;
+            border-radius: 50%;
+            top: 10px;
+        }
+
+        .person::after {
+            width: 24px;
+            height: 15px;
+            border: 2px solid currentColor;
+            border-radius: 12px 12px 5px 5px;
+            bottom: 10px;
+        }
+
+        .briefcase::before {
+            width: 26px;
+            height: 19px;
+            border: 2px solid currentColor;
+            border-radius: 4px;
+            top: 18px;
+        }
+
+        .briefcase::after {
+            width: 12px;
+            height: 7px;
+            border: 2px solid currentColor;
+            border-bottom: 0;
+            border-radius: 4px 4px 0 0;
+            top: 12px;
+        }
+
+        .team::before {
+            width: 11px;
+            height: 11px;
+            border: 2px solid currentColor;
+            border-radius: 50%;
+            top: 11px;
+            right: 14px;
+            box-shadow: 13px 2px 0 -2px var(--tint),13px 2px 0 0 currentColor;
+        }
+
+        .team::after {
+            width: 27px;
+            height: 15px;
+            border: 2px solid currentColor;
+            border-radius: 12px 12px 4px 4px;
+            bottom: 10px;
+        }
+
+        .portal h3 {
+            font-size: 21px;
+            font-weight: 700;
+            color: var(--ink);
+            line-height: 1.5;
+            margin-bottom: 9px;
+        }
+
+        .portal p {
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.85;
+            flex: 1;
+        }
+
+        .portal-action {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding-top: 15px;
+            margin-top: 18px;
+            border-top: 1px solid var(--line);
+            color: var(--accent);
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+            .portal-action span:last-child {
+                font-size: 22px;
+                line-height: 1;
+                transition: transform .2s;
+            }
+
+        .portal:hover .portal-action span:last-child {
+            transform: translateX(-4px);
+        }
+        /* Footer */
+        .footer {
+            border-top: 1px solid var(--line);
+            color: var(--muted);
+            background: #f9fbff;
+            padding: 19px 0;
+        }
+
+        .footer-inner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 13px;
+        }
+
+        .footer strong {
+            color: var(--ink);
+            font-weight: 700;
+        }
+
+        @@media (max-width: 900px) {
+            .hero {
+                grid-template-columns: minmax(0,1fr) minmax(150px,.27fr);
+                gap: 30px;
+                padding-block: 60px 92px;
+            }
+
+            .hero-visual {
+                transform: scale(.8);
+            }
+
+            .workspace-surface {
+                padding: 22px;
+            }
+
+            .portal {
+                padding: 18px;
+            }
+        }
+
+        @@media (max-width: 720px) {
+            .container {
+                width: calc(100% - 32px);
+            }
+
+            .nav {
+                min-height: 72px;
+            }
+
+            .hero {
+                grid-template-columns: 1fr;
+                min-height: auto;
+                padding-block: 42px 79px;
+            }
+
+            .hero-visual {
+                display: none;
+            }
+
+            .main {
+                margin-top: -36px;
+                padding-bottom: 30px;
+            }
+
+            .section-heading {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 6px;
+            }
+
+            .portal-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .portal {
+                min-height: auto;
+            }
+
+                .portal h3 {
+                    font-size: 19px;
+                }
+
+            .workspace-surface {
+                padding: 17px;
+                border-radius: 19px;
+            }
+        }
+
+        @@media (max-width: 380px) {
+            .brand-mark {
+                width: 36px;
+                height: 36px;
+                font-size: 20px;
+            }
+
+            .brand-name {
+                font-size: 17px;
+            }
+
+            .brand-sub {
+                font-size: 8px;
+                letter-spacing: 1.4px;
+            }
+
+            .login-link {
+                padding: 7px 11px;
+                font-size: 12px;
+            }
+
+            .hero h1 {
+                font-size: 30px;
+            }
+        }
+
+        @@media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                scroll-behavior: auto !important;
+                transition: none !important;
+                animation: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="masthead">
+        <nav class="container nav" aria-label="التنقل الرئيسي">
+            <div class="brand" aria-label="SmartHR Enterprise">
+                <span class="brand-mark" aria-hidden="true">S</span>
+                <span>
+                    <span class="brand-name">SmartHR</span>
+                    <span class="brand-sub">ENTERPRISE</span>
+                </span>
+            </div>
+            <a href="/Dashboard/Login" class="login-link">تسجيل الدخول <span aria-hidden="true">←</span></a>
+        </nav>
+
+        <div class="container hero">
+            <div class="hero-text">
+                <div class="hero-eyebrow">
+                    <span>بوابة الزوار العامة</span>
+                    @if (Model.IsRegistered)
+                    {
+                        <span class="registered">حساب مسجل</span>
+                    }
+                </div>
+                <h1>@Model.PlatformTitle</h1>
+                <p>@Model.PublicMessage</p>
+            </div>
+            <div class="hero-visual" aria-hidden="true">
+                <div class="orbit"></div>
+                <div class="orbit inner"></div>
+                <div class="visual-core"><b>S</b></div>
+                <span class="orbit-point p1"></span>
+                <span class="orbit-point p2"></span>
+            </div>
         </div>
-    </div>
+    </header>
+
+    <main class="container main">
+        <section class="workspace-surface" aria-labelledby="workspaces">
+            <div class="section-heading">
+                <h2 id="workspaces">اختر مساحة العمل</h2>
+                <p>انتقل إلى البوابة المناسبة لدورك الوظيفي.</p>
+            </div>
+            <div class="portal-grid">
+                <a href="/MultiRole/Employee" class="portal employee">
+                    <span class="role-icon person" aria-hidden="true"></span>
+                    <h3>بوابة الموظف</h3>
+                    <p>تقديم الطلبات الوظيفية ومتابعة المعاملات الشخصية.</p>
+                    <div class="portal-action"><span>دخول بوابة الموظف</span><span aria-hidden="true">←</span></div>
+                </a>
+
+                <a href="/MultiRole/Manager" class="portal manager">
+                    <span class="role-icon briefcase" aria-hidden="true"></span>
+                    <h3>المدير المباشر</h3>
+                    <p>متابعة طلبات الفريق والقرارات والإجراءات الإدارية.</p>
+                    <div class="portal-action"><span>دخول لوحة المدير</span><span aria-hidden="true">←</span></div>
+                </a>
+
+                <a href="/MultiRole/HR" class="portal hr">
+                    <span class="role-icon team" aria-hidden="true"></span>
+                    <h3>الموارد البشرية</h3>
+                    <p>الوصول إلى التقارير والمؤشرات وإدارة الموارد البشرية.</p>
+                    <div class="portal-action"><span>دخول الموارد البشرية</span><span aria-hidden="true">←</span></div>
+                </a>
+            </div>
+        </section>
+    </main>
+    <footer class="footer">
+        <div class="container footer-inner">
+            <strong>SmartHR Enterprise</strong>
+            <span>منصة الموارد البشرية المؤسسية</span>
+        </div>
+    </footer>
 </body>
 </html>
