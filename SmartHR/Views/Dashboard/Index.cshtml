@@ -364,79 +364,6 @@
             outline-offset: 3px;
         }
 
-        .dash-sidebar {
-            position: sticky;
-            top: 0;
-            align-self: flex-start;
-            min-height: 100vh;
-            padding: 24px 19px;
-            width: 252px;
-            background: white;
-            border-left: 1px solid var(--surface-border);
-        }
-
-            .dash-sidebar .dash-brand {
-                padding-bottom: 20px;
-                border-bottom-color: var(--role-edge);
-            }
-
-        .dash-brand > div:first-child {
-            background: var(--role-brand);
-            flex-shrink: 0;
-        }
-
-        .dash-account {
-            border-color: var(--role-edge);
-            background: var(--role-soft);
-        }
-
-        .dash-role-nav {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            margin-bottom: 22px;
-        }
-
-            .dash-role-nav a {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                color: #52647f;
-                border: 1px solid transparent;
-                padding: 11px 13px;
-                line-height: 1.5;
-                border-radius: 10px;
-                font-size: 13px;
-                font-weight: 700;
-                transition: background .2s,color .2s,border-color .2s;
-            }
-
-                .dash-role-nav a::before {
-                    content: "";
-                    width: 7px;
-                    height: 7px;
-                    flex-shrink: 0;
-                    border-radius: 50%;
-                    background: var(--role-brand);
-                    opacity: .8;
-                }
-
-                .dash-role-nav a:hover {
-                    background: var(--role-soft);
-                    color: var(--role-brand);
-                    border-color: var(--role-edge);
-                }
-
-        .dash-exit-links a {
-            font-size: 12px;
-        }
-
-        .dash-access {
-            background: var(--role-soft);
-            border-color: var(--role-edge);
-            margin-top: 30px;
-        }
-
         .dash-header {
             padding: 25px 28px;
             gap: 20px;
@@ -526,82 +453,6 @@
         .theme-employee {
             display: block;
         }
-
-            .theme-employee .dash-sidebar {
-                position: relative;
-                width: 100%;
-                min-height: auto;
-                padding: 20px 4%;
-                border-left: 0;
-                border-bottom: 1px solid var(--role-edge);
-                display: block;
-            }
-
-                .theme-employee .dash-sidebar > div:first-child {
-                    display: grid;
-                    grid-template-columns: auto minmax(160px,1fr) auto;
-                    align-items: center;
-                    gap: 15px 24px;
-                }
-
-            .theme-employee .dash-brand {
-                margin: 0;
-                padding: 0;
-                border: 0;
-            }
-
-            .theme-employee .dash-account {
-                margin: 0;
-                padding: 9px 14px;
-            }
-
-            .theme-employee .dash-exit-links {
-                grid-column: 3;
-                grid-row: 1;
-                display: flex;
-                gap: 8px;
-                flex-wrap: wrap;
-                align-items: center;
-            }
-
-                .theme-employee .dash-exit-links > * {
-                    margin: 0;
-                }
-
-            .theme-employee .dash-role-nav {
-                grid-column: 1/-1;
-                flex-direction: row;
-                flex-wrap: wrap;
-                border-top: 1px solid var(--role-edge);
-                padding-top: 10px;
-                margin: 0;
-            }
-
-                .theme-employee .dash-role-nav a {
-                    background: white;
-                    padding: 8px 12px;
-                }
-
-                    .theme-employee .dash-role-nav a:hover {
-                        background: var(--role-soft);
-                    }
-
-            .theme-employee .dash-access {
-                display: none;
-            }
-
-            .theme-employee .dash-main {
-                max-width: 1440px;
-                margin: auto;
-                padding: 27px 55px 32px;
-                overflow: visible;
-            }
-
-            .theme-employee .dash-header {
-                background: linear-gradient(110deg,#e2efff,#ffffff);
-                border-color: #cfe1fa;
-                border-radius: 22px;
-            }
 
             .theme-employee .employee-workspace {
                 grid-template-columns: minmax(0,5fr) minmax(0,7fr);
@@ -719,73 +570,6 @@
         .employee-request[hidden] {
             display: none !important;
         }
-        /* Manager — dark purple navigation and operational request layout */
-        .theme-manager .dash-sidebar {
-            background: #242145;
-            border-color: #39335b;
-        }
-
-            .theme-manager .dash-sidebar .dash-brand {
-                border-color: #49446c;
-            }
-
-                .theme-manager .dash-sidebar .dash-brand h1 {
-                    color: #fff;
-                }
-
-                .theme-manager .dash-sidebar .dash-brand p {
-                    color: #c2bcdf;
-                }
-
-        .theme-manager .dash-account {
-            background: #332e54;
-            border-color: #49446c;
-        }
-
-            .theme-manager .dash-account .text-slate-500 {
-                color: #bfb9dc;
-            }
-
-            .theme-manager .dash-account .text-slate-900 {
-                color: white;
-            }
-
-            .theme-manager .dash-account .bg-blue-100 {
-                background: #4e447d;
-                color: #f0eaff;
-            }
-
-        .theme-manager .dash-role-nav a {
-            color: #ddd7f5;
-        }
-
-            .theme-manager .dash-role-nav a::before {
-                background: #b7abff;
-            }
-
-            .theme-manager .dash-role-nav a:hover {
-                color: #fff;
-                background: #443967;
-                border-color: #5e5086;
-            }
-
-        .theme-manager .dash-access {
-            background: #332e54;
-            border-color: #49446c;
-        }
-
-            .theme-manager .dash-access p, .theme-manager .dash-access .text-slate-600 {
-                color: #d3ccea;
-            }
-
-            .theme-manager .dash-access .text-emerald-700 {
-                color: #a4e5cc;
-            }
-
-        .theme-manager .dash-header {
-            border-right: 5px solid var(--role-brand);
-            border-radius: 12px;
-        }
 
         .theme-manager .manager-workspace {
             gap: 17px;
@@ -815,25 +599,6 @@
             border-radius: 12px;
         }
         /* HR — analytics-led layout, restrained white and royal blue */
-        .theme-hr .dash-sidebar {
-            width: 224px;
-            border-left: 1px solid #d6e1f1;
-        }
-
-        .theme-hr .dash-header {
-            background: #12294f;
-            border-color: #12294f;
-            border-radius: 16px;
-        }
-
-            .theme-hr .dash-header h2 {
-                color: white;
-            }
-
-            .theme-hr .dash-header > div:first-child p {
-                color: #d2e1fb;
-            }
-
         .theme-hr .dash-kpis {
             gap: 11px;
         }
@@ -875,67 +640,20 @@
             border-color: #dde5f5;
         }
         /* Admin stays available to authorized sessions only. */
-        .theme-admin .dash-sidebar {
-            background: #f8fafd;
-        }
-
         .theme-admin .dash-header {
             border-right: 4px solid var(--role-brand);
         }
 
-        @@media(max-width:1100px) {
-            body > .dash-main {
-                padding: 22px 20px 25px 53px;
-            }
-
-            .dash-sidebar {
-                width: 218px;
-                padding: 19px 13px;
-            }
-
-            .theme-hr .dash-sidebar {
-                width: 205px;
-            }
-
-            .theme-employee .dash-sidebar > div:first-child {
-                grid-template-columns: 1fr 1fr;
-            }
-
-            .theme-employee .dash-exit-links {
-                grid-row: auto;
-                grid-column: 1/-1;
-            }
-
-            .theme-employee .dash-role-nav {
-                grid-row: auto;
-            }
-        }
 
         @@media(max-width:900px) {
             body {
                 display: block;
             }
 
-            .dash-sidebar, .theme-hr .dash-sidebar {
-                position: relative;
-                width: 100%;
-                min-height: auto;
-                padding: 18px 20px;
-            }
-
-            .dash-role-nav {
-                flex-direction: row;
-                flex-wrap: wrap;
-            }
-
-            .dash-access {
-                display: none;
-            }
-
-            body > .dash-main, .theme-employee .dash-main {
-                padding: 20px 20px 90px;
-                overflow: visible;
-            }
+                body > .dash-main, .theme-employee .dash-main {
+                    padding: 20px 20px 90px;
+                    overflow: visible;
+                }
 
             .theme-employee .employee-workspace {
                 grid-template-columns: 1fr;
@@ -957,18 +675,6 @@
         }
 
         @@media(max-width:540px) {
-            .dash-sidebar, .theme-employee .dash-sidebar {
-                padding: 15px;
-            }
-
-                .theme-employee .dash-sidebar > div:first-child {
-                    grid-template-columns: 1fr;
-                }
-
-            .theme-employee .dash-exit-links, .theme-employee .dash-role-nav {
-                grid-column: auto;
-            }
-
             body > .dash-main, .theme-employee .dash-main {
                 padding: 14px 12px 90px;
             }
@@ -1007,227 +713,789 @@
             }
         }
 
-        /* SmartHR | Role backgrounds */
+        /* Shared navigation and role palettes */
         body.theme-employee {
-            background: linear-gradient(145deg,#d7edff,#f3faff 68%);
-        }
-
-        body.theme-manager {
-            background: linear-gradient(145deg,#e3dcfa,#f4efff 68%);
+            --role-brand: #2057cb;
+            --role-dark: #0b2452;
+            --role-bg: #f0f5fd;
+            --role-soft: #e6efff;
+            --role-edge: #cbdfff;
+            --shine: #86b9ff
         }
 
         body.theme-hr {
-            background: linear-gradient(145deg,#d7e2f3,#edf2fa 72%);
+            --role-brand: #7040b0;
+            --role-dark: #2b174d;
+            --role-bg: #f6f3fb;
+            --role-soft: #f0e8ff;
+            --role-edge: #dfd2fa;
+            --shine: #d5b2ff
         }
 
-        body.theme-admin {
-            background: #e6ebf1;
+        body.theme-manager {
+            --role-brand: #304876;
+            --role-dark: #151f36;
+            --role-bg: #f6f5f2;
+            --role-soft: #f9efd9;
+            --role-edge: #e2d5be;
+            --shine: #ffcf7a
         }
 
-        /* Entire KPI surfaces, including the text and count */
-        #companyAnalytics > button.panel {
-            --start: #1745af;
-            --end: #2863ca;
-            --foreground: #fff;
-            color: var(--foreground);
-            background: linear-gradient(118deg,var(--start),var(--end));
-            border: 1px solid transparent;
-            border-radius: 17px;
-            padding: 21px;
-            min-width: 0;
-            box-shadow: 0 6px 15px #14284c12;
-            transition: transform .18s,box-shadow .18s;
+        body {
+            display: block;
+            color: var(--role-dark);
+            background: var(--role-bg);
+            --surface-border: #e1e5ee
         }
 
-        #companyAnalytics > button.border-r-amber-500 {
-            --start: #ffdda1;
-            --end: #fff0cd;
-            --foreground: #743805;
+        .smart-top {
+            background: white;
+            border-bottom: 1px solid var(--surface-border);
+            position: relative;
+            z-index: 21
         }
 
-        #companyAnalytics > button.border-r-rose-600 {
-            --start: #ffd1db;
-            --end: #ffe6eb;
-            --foreground: #8a173b;
+        .smart-inner, body > .dash-main {
+            width: 100%;
+            max-width: 1500px;
+            margin: auto;
+            padding: 24px 3% 48px max(5%,70px);
+            overflow: visible
         }
 
-        #companyAnalytics > button.border-r-indigo-600 {
-            --start: #dcd4ff;
-            --end: #eee9ff;
-            --foreground: #452490;
+        .smart-inner, .smart-logo, .smart-links, .smart-id {
+            display: flex;
+            align-items: center;
+            gap: 12px
         }
 
-        body.theme-manager #companyAnalytics > button:first-child {
-            --start: #3c287c;
-            --end: #6442ad;
+        .smart-inner {
+            padding-block: 17px;
+            justify-content: space-between;
+            flex-wrap: wrap
         }
 
-        body.theme-manager #companyAnalytics > button:last-child {
-            --start: #f7d4c7;
-            --end: #ffede6;
-            --foreground: #7e321b;
+        .smart-logo {
+            font: 800 23px Arial,sans-serif;
+            color: var(--role-brand);
+            gap: 8px
         }
 
-        #companyAnalytics > button.panel > p,
-        #companyAnalytics > button.panel > div > span,
-        #companyAnalytics > button.panel strong {
-            color: var(--foreground);
-        }
-
-        #companyAnalytics > button.panel > p {
-            font-size: 14px;
-            line-height: 1.65;
-        }
-
-        #companyAnalytics > button.panel > div > span:first-child {
-            font-size: 34px;
-            font-variant-numeric: tabular-nums;
-        }
-
-        #companyAnalytics > button.panel > div > span:last-child {
-            font-size: 12px;
-        }
-
-        #companyAnalytics > button.panel:hover {
-            box-shadow: 0 9px 22px #14284c26;
-        }
-
-        #companyAnalytics > button.panel:focus-visible {
-            outline: 3px solid #142747;
-            outline-offset: 3px;
-        }
-
-        /* HR — separate the department table, priority queue, report and inbox */
-        .theme-hr .dash-header.panel {
-            background: linear-gradient(116deg,#10274b,#1d4175);
-        }
-
-        .theme-hr .dash-analytics > .panel:first-child {
-            background: #f4f9ff;
-            border-color: #bcd4f2;
-        }
-
-        .theme-hr .dash-analytics table th {
-            background: #d9eaff;
-            color: #1e416e;
-        }
-
-        .theme-hr .dash-analytics table td {
-            border-color: #c9dff4;
-        }
-
-        .theme-hr #priorityCasesCard {
-            background: #fff7f3;
-            border-color: #f0d1c5;
-        }
-
-            .theme-hr #priorityCasesCard .text-slate-400 {
-                color: #735951;
+            .smart-logo i {
+                display: flex;
+                align-items: flex-end;
+                gap: 3px
             }
 
-        .theme-hr #hrReportCard {
-            background: linear-gradient(112deg,#eaf3ff,#c9dfff);
-            border: 1px solid #abc9ee;
-        }
-
-            .theme-hr #hrReportCard p {
-                color: #365077;
+            .smart-logo b {
+                width: 5px;
+                height: 16px;
+                background: currentColor;
+                border-radius: 4px
             }
 
-        .theme-hr a[href*="ExportExecutiveReport"] {
-            background: #1b4dba;
-            color: white;
-            border: 1px solid #97b9ff;
-        }
-
-            .theme-hr a[href*="ExportExecutiveReport"]:hover {
-                background: #10378d;
-            }
-
-        .theme-hr #whistleblowerSection {
-            background: #f1edff;
-            border: 1px solid #d2c6fa;
-        }
-
-            .theme-hr #whistleblowerSection h3 {
-                color: #39246d;
-            }
-
-            .theme-hr #whistleblowerSection .hr-whistle-item {
-                background: white;
-                border-color: #d9d1f8;
-            }
-
-        .theme-hr .hr-workspace > .panel + .panel {
-            margin-top: 0;
-        }
-
-        /* Employee — blue workspace, warm achievement records */
-        .theme-employee .dash-header.panel {
-            background: linear-gradient(110deg,#b9e0ff,#edf8ff);
-        }
-
-        .theme-employee #employeeAchievements {
-            background: #fff8ea;
-            border-color: #f0dbb2;
-        }
-
-            .theme-employee #employeeAchievements .achievement-item {
-                background: #ffefd1;
-                border-color: #f0d7a6;
-            }
-
-                .theme-employee #employeeAchievements .achievement-item > span {
-                    background: #fffaf1;
-                    color: #895109;
+                .smart-logo b:nth-child(2) {
+                    height: 26px
                 }
 
-        .theme-employee #employeeFormCard {
-            background: #edf7ff;
+                .smart-logo b:last-child {
+                    height: 21px
+                }
+
+        .smart-links {
+            gap: 4px;
+            flex-wrap: wrap
         }
 
-        .theme-employee #employeeRequestsCard {
-            background: #f8fbff;
-        }
-
-        .theme-employee .employee-overview .bg-emerald-50 {
-            background: #dfedff;
-        }
-
-            .theme-employee .employee-overview .bg-emerald-50 span {
-                color: #164587;
+            .smart-links a, .smart-id a {
+                font-size: 13px;
+                font-weight: 800;
+                padding: 10px 13px;
+                border-radius: 11px;
+                transition: background .2s,color .2s
             }
 
-        /* Manager — violet workspace and contrasting decision history */
+                .smart-links a[aria-current], .smart-links a:hover, .smart-id a:hover {
+                    background: var(--role-soft);
+                    color: var(--role-brand)
+                }
+
+        .smart-id {
+            font-size: 13px;
+            font-weight: 800
+        }
+
+            .smart-id span {
+                display: block;
+                overflow-wrap: anywhere;
+                max-width: 200px
+            }
+
+            .smart-id small {
+                display: block;
+                font-size: 11px;
+                color: #586884
+            }
+
+            .smart-id a {
+                border: 1px solid var(--role-edge)
+            }
+
+        .theme-manager .smart-top {
+            background: #151f36;
+            color: white;
+            border: 0
+        }
+
+        .theme-manager .smart-logo, .theme-manager .smart-id small {
+            color: var(--shine)
+        }
+
+        .theme-manager .smart-id a {
+            border-color: #506482
+        }
+
+            .theme-manager .smart-links a:is([aria-current],:hover), .theme-manager .smart-id a:hover {
+                color: var(--shine);
+                background: #31456a
+            }
+
+        body .dash-header.panel {
+            isolation: isolate;
+            position: relative;
+            z-index: 12;
+            padding: 30px 32px;
+            min-height: 148px;
+            border: 1px solid var(--role-edge);
+            border-radius: 22px;
+            margin-bottom: 20px;
+            background: linear-gradient(110deg,var(--role-soft),#fff)
+        }
+
+        .dash-header::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            border-radius: inherit;
+            pointer-events: none;
+            background: repeating-radial-gradient(ellipse 42% 185% at 32% 180%,transparent 0 9px,var(--shine) 10px,transparent 11px);
+            mask-image: linear-gradient(90deg,transparent,#000 32%,transparent 72%);
+            opacity: .32
+        }
+
+        .dash-header > div:first-child {
+            flex: 1 1 350px;
+            min-width: 0;
+            overflow-wrap: anywhere
+        }
+
+        .dash-header > div:last-child {
+            flex-wrap: wrap
+        }
+
+        body .dash-header h2 {
+            font-size: clamp(22px,2.2vw,31px);
+            letter-spacing: 0
+        }
+
+        body .dash-header > div:first-child p {
+            font-size: 14px;
+            color: #425675
+        }
+
+        .theme-hr .dash-header.panel {
+            background: linear-gradient(115deg,#7946c3,#41256c);
+            border-color: transparent
+        }
+
         .theme-manager .dash-header.panel {
-            background: linear-gradient(110deg,#d5c8ff,#f7f3ff);
+            background: linear-gradient(115deg,#364968,#141f35);
+            border-color: transparent
         }
 
-        .theme-manager .dash-header > div:first-child p {
-            color: #514572;
+        :is(.theme-hr,.theme-manager) .dash-header h2 {
+            color: white
         }
 
-        .theme-manager #managerRequestsCard {
-            background: #fcfaff;
+        body:is(.theme-manager,.theme-hr) .dash-header > div:first-child p {
+            color: #f4f3ff
         }
+
+        .dash-header .hero-action, .dash-header a[href*="ExportExecutiveReport"] {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 12px 19px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 800;
+            background: white;
+            color: var(--role-dark)
+        }
+
+        .theme-manager .dash-header .primary-btn {
+            background: var(--shine);
+            color: #18233a;
+            font-size: 14px
+        }
+
+        .theme-employee .dash-header .hero-action {
+            background: var(--role-brand);
+            color: white
+        }
+
+        #notifDropdown {
+            width: min(320px,84vw);
+            color: #17253b;
+            max-height: 65vh;
+            overflow: auto
+        }
+
+        .dash-main .panel:not(.dash-header) {
+            border-radius: 18px
+        }
+
+        #companyAnalytics {
+            gap: 16px;
+            margin-bottom: 20px
+        }
+
+            #companyAnalytics > button.panel {
+                min-width: 0;
+                border: 1px solid var(--role-edge);
+                padding: 19px;
+                background: linear-gradient(120deg,var(--role-soft),white 82%);
+                color: var(--role-dark);
+                border-radius: 17px
+            }
+
+                #companyAnalytics > button.panel > p {
+                    font-size: 14px;
+                    color: inherit
+                }
+
+                #companyAnalytics > button.panel > div > span:first-child {
+                    font-size: 32px;
+                    font-variant-numeric: tabular-nums;
+                    color: var(--role-brand)
+                }
+
+                #companyAnalytics > button.panel > div > span:last-child {
+                    font-size: 12px;
+                    color: #53607a
+                }
+
+        .theme-hr #companyAnalytics button:nth-child(2) {
+            background: linear-gradient(120deg,#f8e8ff,white)
+        }
+
+        .theme-hr #companyAnalytics button:nth-child(3) {
+            background: linear-gradient(120deg,#ffe7ef,white)
+        }
+
+            .theme-hr #companyAnalytics button:nth-child(3) > div > span:first-child {
+                color: #9f2856
+            }
+
+        .theme-hr #companyAnalytics button:last-child {
+            background: linear-gradient(120deg,#e4ddff,#f4f0ff)
+        }
+
+        .theme-manager .dash-header:has(+ #companyAnalytics) {
+            margin-bottom: 0;
+            border-radius: 22px 22px 0 0
+        }
+
+        .theme-manager #companyAnalytics {
+            padding: 0 22px 22px;
+            gap: 10px;
+            background: linear-gradient(110deg,#324462,#141f35);
+            border-radius: 0 0 22px 22px
+        }
+
+            .theme-manager #companyAnalytics > button.panel {
+                background: #18263f;
+                border-color: #ffffff29;
+                color: white;
+                box-shadow: none
+            }
+
+                .theme-manager #companyAnalytics > button.panel > div > span:first-child {
+                    color: var(--shine)
+                }
+
+                .theme-manager #companyAnalytics > button.panel > div > span:last-child {
+                    color: #d9e2f5
+                }
+
+                .theme-manager #companyAnalytics > button.panel:hover {
+                    background: #253957;
+                    border-color: var(--shine)
+                }
 
         .theme-manager #managerDecisionsCard {
-            background: #e7dfff;
-            border-color: #cbbbf5;
+            background: #fffcf5;
+            border-color: #e7d9c2;
+            border-top: 4px solid #c29547
         }
 
         .theme-manager #recentDecisionsList > div {
             background: white;
-            border-color: #d6ccf2;
+            border-color: #e9dfcf
         }
 
-        .theme-manager #priorityCasesCard {
-            background: #fff5ed;
-            border-color: #f1d5c4;
+        .theme-manager .request-item {
+            border-right-color: #c69e5b
         }
 
-        .theme-manager .dash-analytics > .panel:first-child {
-            background: #f2edff;
+        .theme-hr #whistleblowerSection {
+            border-color: #d6c4fb;
+            background: #f1eaff
+        }
+
+        .theme-hr .hr-whistle-item {
+            background: #fff;
+            border-color: var(--role-edge)
+        }
+
+        .theme-hr #hrReportCard {
+            background: linear-gradient(110deg,#e7dcff,#fdfbff)
+        }
+
+        .dash-analytics table th {
+            background: var(--role-soft);
+            color: var(--role-dark)
+        }
+
+        .dash-analytics table :is(td,th) {
+            padding: 13px 10px
+        }
+
+        .dash-analytics table tbody tr:hover {
+            background: var(--role-bg)
+        }
+
+        .dash-main h3 {
+            color: var(--role-dark);
+            font-size: 16px
+        }
+
+        .dash-main .text-slate-400 {
+            color: #627089
+        }
+
+        body :is(.bg-emerald-600,.bg-emerald-500,.bg-blue-700,.bg-blue-600) {
+            background: var(--role-brand);
+            color: white
+        }
+
+        body :is(.bg-emerald-50,.bg-emerald-100,.bg-blue-50,.bg-blue-100) {
+            background: var(--role-soft)
+        }
+
+        body :is(.text-emerald-600,.text-emerald-700,.text-emerald-800,.text-blue-700,.text-blue-800) {
+            color: var(--role-brand)
+        }
+
+        body button.bg-emerald-600:hover, body a.bg-emerald-600:hover {
+            background: var(--role-dark)
+        }
+
+        body :is(.border-emerald-200,.border-blue-200) {
+            border-color: var(--role-edge)
+        }
+
+        .theme-employee #employeeRequestsCard {
+            border-top-color: #8bb7ff
+        }
+
+        .theme-employee .achievement-item {
+            background: linear-gradient(118deg,#e5efff,#f6fbff)
+        }
+
+            .theme-employee .achievement-item > span {
+                background: white
+            }
+
+        .employee-overview .panel {
+            border-right-color: var(--role-brand)
+        }
+
+        body .border-r-emerald-600 {
+            border-right-color: var(--role-brand)
+        }
+
+        body.theme-employee > .dash-main {
+            padding: 24px 3% 48px max(5%,70px)
+        }
+
+        body .dash-main .dash-header {
+            background: linear-gradient(110deg,#dceaff,#fff)
+        }
+
+        body.theme-hr .dash-main .dash-header {
+            background: linear-gradient(115deg,#7946c3,#41256c)
+        }
+
+        body.theme-manager .dash-main .dash-header {
+            background: linear-gradient(115deg,#364968,#141f35)
+        }
+
+        body.theme-admin .dash-main .dash-header {
+            background: white
+        }
+
+        .status-line {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            flex-wrap: wrap;
+            padding: 15px 21px;
+            margin: 0 0 21px;
+            font-size: 13px;
+            font-weight: 700
+        }
+
+            .status-line .track {
+                height: 9px;
+                display: flex;
+                flex: 1 1 200px;
+                border-radius: 10px;
+                overflow: hidden;
+                background: #e4e8f1;
+                direction: rtl
+            }
+
+                .status-line .track i {
+                    width: 0;
+                    transition: width .75s cubic-bezier(.2,.7,.3,1)
+                }
+
+            .status-line span {
+                display: inline-flex;
+                gap: 7px;
+                align-items: center
+            }
+
+                .status-line span::before {
+                    content: "";
+                    width: 9px;
+                    height: 9px;
+                    border-radius: 50%;
+                    background: var(--segment)
+                }
+
+            .status-line i {
+                background: var(--segment)
+            }
+
+            .status-line .done {
+                --segment: var(--role-brand)
+            }
+
+            .status-line .waiting {
+                --segment: #e8992f
+            }
+
+            .status-line .declined {
+                --segment: #ce4270
+            }
+
+            .status-line b {
+                font-variant-numeric: tabular-nums
+            }
+
+        .theme-employee .employee-overview {
+            display: none
+        }
+
+        .theme-employee #employeeAchievements {
+            margin-bottom: 16px
+        }
+
+        .dash-main :is(button,a,.achievement-item), .smart-logo {
+            transition: transform .2s ease,box-shadow .2s ease,filter .2s ease
+        }
+
+        .dash-main :is(button,a):active {
+            transform: scale(.976)
+        }
+
+        .dash-main .panel:target {
+            outline: 2px solid var(--role-brand);
+            outline-offset: 3px
+        }
+
+        .smart-top :focus-visible, .dash-header :focus-visible {
+            outline: 3px solid var(--shine);
+            outline-offset: 4px
+        }
+
+        .smart-inner a {
+            white-space: nowrap
+        }
+
+        .smart-links {
+            scrollbar-width: thin
+        }
+
+        body .dash-tools {
+            z-index: 35
+        }
+
+        body #notifDropdown {
+            left: auto;
+            inset-inline-end: 0
+        }
+
+        body :is(#inspectModal,#editModal) > div {
+            max-height: 90vh;
+            overflow-y: auto
+        }
+
+        @@keyframes smartEnter {
+            from {
+                opacity: 0;
+                translate: 0 12px
+            }
+
+            to {
+                opacity: 1;
+                translate: 0 0
+            }
+        }
+
+        @@keyframes smartSlide {
+            from {
+                translate: -100% 0
+            }
+
+            to {
+                translate: 0 0
+            }
+        }
+
+        @@keyframes smartWave {
+            from {
+                background-position: 0 0
+            }
+
+            to {
+                background-position: 40px 0
+            }
+        }
+
+        @@media(prefers-reduced-motion:no-preference) {
+            .dash-header::before {
+                animation: smartWave 12s ease-in-out infinite alternate
+            }
+
+            .dash-header, .achievement-item, #companyAnalytics > button, .dash-analytics > .panel, .status-line,
+            #notifDropdown:not(.hidden), #editModal:not(.hidden) > div, #inspectModal:not(.hidden) > div, #liveToast:not(.hidden) {
+                animation: smartEnter .42s cubic-bezier(.2,.7,.3,1) backwards
+            }
+
+                #companyAnalytics button:nth-child(2), .achievement-item:nth-child(2) {
+                    animation-delay: .07s
+                }
+
+                #companyAnalytics button:nth-child(3), .achievement-item:nth-child(3) {
+                    animation-delay: .14s
+                }
+
+            #companyAnalytics button:nth-child(4), .dash-analytics > .panel, .status-line {
+                animation-delay: .21s
+            }
+
+            #utilityDrawer:not(.hidden) {
+                animation: smartSlide .26s ease-out
+            }
+        }
+
+        @@media(hover:hover) {
+            .dash-main :is(button:not(:disabled),a,.achievement-item):hover {
+                transform: translateY(-2px);
+                filter: brightness(1.035)
+            }
+
+            #companyAnalytics > button.panel:hover, .achievement-item:hover {
+                transform: translateY(-4px);
+                box-shadow: 0 10px 24px #1f294119
+            }
+        }
+
+        @@media(max-width:1140px) {
+            .smart-links {
+                order: 3;
+                width: 100%;
+                justify-content: center
+            }
+
+            #companyAnalytics {
+                grid-template-columns: repeat(2,minmax(0,1fr))
+            }
+        }
+
+        @@media(max-width:900px) {
+            body > .dash-main, body.theme-employee > .dash-main {
+                padding: 18px 16px 108px
+            }
+
+            .smart-inner {
+                padding: 14px 16px
+            }
+
+            .smart-links {
+                flex-wrap: nowrap;
+                justify-content: flex-start;
+                overflow: auto
+            }
+
+                .smart-links a {
+                    padding: 9px 12px
+                }
+
+            .theme-employee .employee-workspace {
+                grid-template-columns: 1fr
+            }
+
+            .dash-main .panel {
+                min-width: 0
+            }
+
+            .dash-header > div:last-child {
+                width: 100%;
+                justify-content: space-between
+            }
+
+            .dash-main :is(.manager-workspace,.employee-workspace,.dash-analytics) {
+                gap: 16px
+            }
+
+            .status-line {
+                gap: 12px
+            }
+
+                .status-line .track {
+                    flex-basis: 100%;
+                    order: 4
+                }
+        }
+
+        @@media(max-width:600px) {
+            .smart-id {
+                gap: 7px;
+                font-size: 12px
+            }
+
+                .smart-id span {
+                    max-width: 108px
+                }
+
+            .smart-logo {
+                font-size: 18px
+            }
+
+            .smart-id a {
+                padding: 7px
+            }
+
+            .smart-inner {
+                gap: 9px
+            }
+
+            body .dash-header.panel, .dash-main .panel:not(.dash-header) {
+                padding: 16px
+            }
+
+            .theme-manager #companyAnalytics {
+                padding: 0 10px 12px
+            }
+
+            #companyAnalytics {
+                gap: 9px
+            }
+
+                #companyAnalytics > button.panel {
+                    padding: 12px;
+                    min-height: 115px;
+                    border-radius: 13px
+                }
+
+                    #companyAnalytics > button.panel > p {
+                        font-size: 12px
+                    }
+
+                    #companyAnalytics > button.panel > div > span:first-child {
+                        font-size: 26px
+                    }
+
+                    #companyAnalytics > button.panel > div > span:last-child {
+                        font-size: 11px;
+                        line-height: 1.7
+                    }
+
+            .status-line {
+                font-size: 12px;
+                gap: 10px
+            }
+
+                .status-line > strong {
+                    width: 100%
+                }
+
+            #employeeRequestsCard > div:first-child, .achievement-heading, .dash-analytics > .panel > div:first-child {
+                flex-wrap: wrap
+            }
+
+            .dash-main .dash-header h2 {
+                font-size: 21px
+            }
+
+            .dash-main .dash-header > div:last-child > button, .dash-header .hero-action {
+                font-size: 12px;
+                padding: 10px
+            }
+
+            .dash-analytics table {
+                min-width: 420px
+            }
+        }
+
+        @@media(max-width:355px) {
+            #companyAnalytics {
+                grid-template-columns: 1fr
+            }
+
+            .smart-id {
+                width: 100%;
+                justify-content: space-between
+            }
+        }
+
+        [data-rolling] {
+            position: relative;
+            color: transparent !important
+        }
+
+            [data-rolling]::after {
+                content: attr(data-rolling);
+                position: absolute;
+                inset: 0;
+                color: var(--count-color);
+                pointer-events: none
+            }
+
+        @@media(prefers-reduced-motion:reduce) {
+            [data-rolling] {
+                color: var(--count-color) !important
+            }
+
+                [data-rolling]::after {
+                    display: none
+                }
         }
     </style>
 </head>
@@ -1239,29 +1507,12 @@
         @Html.AntiForgeryToken()
     </form>
 
-    <!-- القائمة الجانبية المعزولة حسب الدور -->
-    <aside class="dash-sidebar w-72 bg-white/95 backdrop-blur-md border-l border-slate-200 p-6 flex flex-col justify-between z-20 shrink-0">
-        <div>
-            <div class="dash-brand flex items-center gap-3 mb-7 pb-5 border-b border-slate-200">
-                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-700 to-cyan-600 flex items-center justify-center font-black text-white text-sm shadow-md">HR</div>
-                <div>
-                    <h1 class="font-black text-base text-slate-900">SmartHR Enterprise</h1>
-                    <p class="text-[11px] text-slate-500 font-semibold">حوكمة الصلاحيات والبيانات</p>
-                </div>
-            </div>
-
-            <div class="dash-account bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5 space-y-2.5 text-xs">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-slate-500 font-semibold shrink-0">المستخدم:</span>
-                    <span class="font-extrabold text-slate-900 truncate" title="@currentEmployeeName">@currentEmployeeName</span>
-                </div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-slate-500 font-semibold shrink-0">الدور المعتمد:</span>
-                    <span class="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-extrabold text-[11px]">@roleLabel</span>
-                </div>
-            </div>
-
-            <nav class="dash-role-nav" aria-label="التنقل داخل مساحة العمل">
+    <div class="smart-top">
+        <div class="smart-inner">
+            <a class="smart-logo" href="/Dashboard/PublicHome" aria-label="SmartHR — الصفحة الرئيسية">
+                <i aria-hidden="true"><b></b><b></b><b></b></i>SmartHR
+            </a>
+            <nav class="smart-links" aria-label="التنقل داخل مساحة العمل">
                 <a href="#dashboardTop">نظرة عامة</a>
                 @if (currentRole == "Employee")
                 {
@@ -1289,26 +1540,12 @@
                     <a href="#auditSection">سجل التدقيق</a>
                 }
             </nav>
-            <div class="dash-exit-links space-y-2">
-                <a href="/Dashboard/PublicHome" class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition">
-                    <span>الانتقال إلى الصفحة الرئيسية</span>
-                    <span>↗</span>
-                </a>
-                <a href="/Dashboard/Logout" class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-bold text-rose-700 transition">
-                    <span>تسجيل الخروج</span>
-                    <span>↪</span>
-                </a>
+            <div class="smart-id">
+                <div><span>@currentEmployeeName</span><small>@roleLabel</small></div>
+                <a href="/Dashboard/Logout">تسجيل الخروج</a>
             </div>
         </div>
-
-        <div class="dash-access bg-blue-50/80 border border-blue-100 p-4 rounded-xl text-xs space-y-1.5">
-            <div class="flex items-center justify-between">
-                <span class="text-slate-600 font-semibold">عزل الصلاحيات:</span>
-                <span class="text-emerald-700 font-extrabold">مفعل ومقفل</span>
-            </div>
-            <p class="text-slate-500 text-[11px] leading-relaxed">يقتصر وصولك على اللوحة والصلاحيات المخصصة لدورك بعد تسجيل الدخول فقط.</p>
-        </div>
-    </aside>
+    </div>
 
     <!-- المحتوى الرئيسي -->
     <main id="dashboardTop" class="dash-main flex-1 p-8 overflow-y-auto relative z-10">
@@ -1320,13 +1557,13 @@
         <header class="dash-header panel p-5 rounded-2xl flex flex-wrap justify-between items-center gap-4 mb-6">
             <div>
                 <h2 class="text-xl font-black text-slate-900">
-                    @(currentRole == "Employee" ? $"بوابة الموظف ({currentEmployeeName}) — الخدمات الوظيفية الشخصية" :
-                                        currentRole == "Manager" ? "لوحة المدير المباشر — مراجعة طلبات الفريق" :
-                                        currentRole == "HR" ? "إدارة الموارد البشرية — مؤشرات الشركة والتقارير" :
+                    @(currentRole == "Employee" ? $"أهلاً بك، {currentEmployeeName}" :
+                                        currentRole == "Manager" ? "لوحة المدير المباشر" :
+                                        currentRole == "HR" ? "لوحة الموارد البشرية" :
                                         "إدارة النظام — التذاكر وسجل التدقيق الأمني")
                 </h2>
                 <p class="text-xs text-slate-500 mt-1">
-                    @(currentRole == "Employee" ? "إرسال الطلبات الوظيفية ومتابعة حالتها والاطلاع على إنجاز المعاملات." :
+                    @(currentRole == "Employee" ? "تابع طلباتك الوظيفية واطّلع على المعاملات المنجزة." :
                                         currentRole == "Manager" ? "متابعة طلبات الفريق، التحقق من تعارض الإجازات، والموافقة الفردية أو الجماعية." :
                                         currentRole == "HR" ? "تحليلات استقرار الكفاءات، التقارير التنفيذية، والبلاغات السرية." :
                                         "مراجعة تذاكر الصلاحيات والتشغيل، ومراقبة حركات النظام وسجل التدقيق.")
@@ -1336,6 +1573,7 @@
             <div class="flex items-center gap-3">
                 @if (currentRole == "Employee")
                 {
+                    <a class="hero-action" href="#employeeFormCard">＋ طلب وظيفي جديد</a>
                     <button type="button" onclick="activateWhistleblower()" class="px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-amber-800 transition">
                         إرسال بلاغ سري 🔒
                     </button>
@@ -1343,20 +1581,20 @@
                 else if (currentRole == "Manager")
                 {
                     <button type="button" onclick="handleStatCardFilter('Pending')" class="px-4 py-2.5 rounded-xl primary-btn text-xs font-bold">
-                        المعلقة (<span class="pending-counter-val">@pendingCount</span>)
+                        مراجعة الطلبات المعلّقة (<span class="pending-counter-val">@pendingCount</span>)
                     </button>
                 }
                 else if (currentRole == "HR")
                 {
                     <a href="/Dashboard/ExportExecutiveReport" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white transition">
-                        تصدير التقرير 📥
+                        تصدير التقرير ↓
                     </a>
                 }
 
                 @if (currentRole == "Manager" || currentRole == "HR")
                 {
                     <div class="relative">
-                        <button type="button" onclick="toggleNotifications()" class="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 flex items-center justify-center text-slate-700 transition relative">
+                        <button type="button" aria-label="إشعارات الطلبات" aria-controls="notifDropdown" onclick="toggleNotifications()" class="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 flex items-center justify-center text-slate-700 transition relative">
                             🔔
                             <span id="bellBadge" class="@(pendingCount > 0 ? "" : "hidden") absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-600 text-white text-[10px] font-black rounded-full flex items-center justify-center pending-counter-val">@pendingCount</span>
                         </button>
@@ -1439,6 +1677,14 @@
                 }
             </section>
 
+            @* Distribution for authorized analytics roles *@
+            <section class="status-line panel" aria-label="توزيع الطلبات حسب الحالة">
+                <strong>حالة الطلبات</strong>
+                <div class="track" aria-hidden="true"><i class="done"></i><i class="waiting"></i><i class="declined"></i></div>
+                <span class="done">مقبول <b class="sumDone">@approvedCount</b></span>
+                <span class="waiting">قيد المراجعة <b class="pending-counter-val">@pendingCount</b></span>
+                <span class="declined">مرفوض <b class="sumRejected">@rejectedCount</b></span>
+            </section>
             <section class="dash-analytics grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
                 <div class="lg:col-span-6 panel p-5 rounded-2xl">
                     <div class="flex justify-between items-center mb-3">
@@ -1549,26 +1795,13 @@
                 </div>
                 <p class="achievement-note">لا تُعد هذه الأرقام تقييماً للأداء المهني. لا تتوفر بيانات المشاريع أو الشهادات في هذا المصدر.</p>
             </section>
-            <section class="employee-overview grid grid-cols-1 gap-4 mb-6">
-                <div class="panel p-5 rounded-2xl border-r-4 border-r-indigo-600">
-                    <p class="text-xs text-slate-500 font-bold">ملخص طلباتك الشخصية</p>
-                    <div class="grid grid-cols-3 gap-2 mt-3 text-center">
-                        <div class="bg-amber-50 p-2.5 rounded-xl">
-                            <span class="block text-base font-black text-amber-700">@pendingCount</span>
-                            <span class="text-[10px] text-amber-800 font-bold">قيد المراجعة</span>
-                        </div>
-                        <div class="bg-emerald-50 p-2.5 rounded-xl">
-                            <span class="block text-base font-black text-emerald-700">@approvedCount</span>
-                            <span class="text-[10px] text-emerald-800 font-bold">معتمد</span>
-                        </div>
-                        <div class="bg-rose-50 p-2.5 rounded-xl">
-                            <span class="block text-base font-black text-rose-700">@rejectedCount</span>
-                            <span class="text-[10px] text-rose-800 font-bold">مرفوض</span>
-                        </div>
-                    </div>
-                </div>
+            <section class="status-line panel" aria-label="توزيع الطلبات حسب الحالة">
+                <strong>حالة الطلبات</strong>
+                <div class="track" aria-hidden="true"><i class="done"></i><i class="waiting"></i><i class="declined"></i></div>
+                <span class="done">مقبول <b id="sumDone">@approvedCount</b></span>
+                <span class="waiting">قيد المراجعة <b class="pending-counter-val">@pendingCount</b></span>
+                <span class="declined">مرفوض <b id="sumRejected">@rejectedCount</b></span>
             </section>
-
             <div class="employee-workspace grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
                 <div id="employeeFormCard" class="lg:col-span-5 panel p-6 rounded-2xl">
                     <h3 class="font-extrabold text-slate-900 text-base mb-4">تقديم طلب وظيفي جديد</h3>
@@ -1883,7 +2116,7 @@
                         <h3 class="font-extrabold text-slate-900 text-base">التقرير التنفيذي للموارد البشرية</h3>
                         <p class="text-xs text-slate-500 mt-1">متاح فقط لقسم الموارد البشرية.</p>
                     </div>
-                    <a href="/Dashboard/ExportExecutiveReport" class="bg-emerald-600 hover:bg-emerald-700 px-5 py-3 rounded-xl text-xs font-bold text-white transition">تنزيل التقرير التنفيذي 📥</a>
+                    <a href="/Dashboard/ExportExecutiveReport" class="bg-emerald-600 hover:bg-emerald-700 px-5 py-3 rounded-xl text-xs font-bold text-white transition">تنزيل التقرير التنفيذي ↓</a>
                 </div>
                 <div id="whistleblowerSection" class="panel p-6 rounded-2xl">
                     <div class="flex items-center justify-between mb-4">
@@ -2194,7 +2427,7 @@
         let toastTimer = undefined;
 
         function scrollToAdminSection(sectionId) {
-            document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            document.getElementById(sectionId)?.scrollIntoView({ behavior: 'auto', block: 'start' });
         }
 
         function getAntiForgeryToken() {
@@ -2282,6 +2515,8 @@
         }
 
         function syncCounters(pending, approved, rejected) {
+            document.querySelectorAll('.sumDone').forEach(el => el.textContent = String(approved));
+            document.querySelectorAll('.sumRejected').forEach(el => el.textContent = String(rejected));
             document.querySelectorAll('.pending-counter-val').forEach((el) => { if (el instanceof HTMLElement) el.innerText = String(pending); });
             const bellBadge = document.getElementById('bellBadge');
             if (bellBadge) bellBadge.classList.toggle('hidden', Number(pending) <= 0);
@@ -2457,7 +2692,7 @@
             if (select instanceof HTMLSelectElement) {
                 select.value = 'AnonymousWhistleblowing';
                 handleRequestTypeChange();
-                document.getElementById('employeeFormCard')?.scrollIntoView({ behavior: 'smooth' });
+                document.getElementById('employeeFormCard')?.scrollIntoView({ behavior: 'auto' });
             }
         }
 
@@ -2480,12 +2715,20 @@
         function closeEditModal() { document.getElementById('editModal')?.classList.add('hidden'); }
 
         function handleStatCardFilter(status) {
-            if (activeRoleForUtility === 'Manager') { filterRequests(status); return; }
-            if (activeRoleForUtility === 'HR' && status === 'Anonymous') document.getElementById('whistleblowerSection')?.scrollIntoView({ behavior: 'smooth' });
+            if (activeRoleForUtility === 'Manager') {
+                filterRequests(status);
+                document.getElementById('managerRequestsCard')?.scrollIntoView({block:'start'});
+                return;
+            }
+            if (activeRoleForUtility === 'HR' && (status === 'All' || status === 'Pending')) {
+                document.querySelector('.status-line')?.scrollIntoView({block:'center'});
+                document.querySelector('.status-line')?.animate?.([{boxShadow:'0 0 0 3px #9463cd'}, {boxShadow:'none'}], matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1000);
+            }
+            if (activeRoleForUtility === 'HR' && status === 'Anonymous') document.getElementById('whistleblowerSection')?.scrollIntoView({ behavior: 'auto' });
         }
 
         function handleRiskCardFilter(riskLevel) {
-            document.getElementById('priorityCasesCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            document.getElementById('priorityCasesCard')?.scrollIntoView({ behavior: 'auto', block: 'start' });
             document.querySelectorAll('.priority-item').forEach((el) => {
                 if (!(el instanceof HTMLElement)) return;
                 el.style.display = (riskLevel === 'All' || el.getAttribute('data-risk') === riskLevel) ? 'flex' : 'none';
@@ -2645,6 +2888,54 @@
         });
 
         handleRequestTypeChange();
+    </script>
+    <script>
+        (() => {
+            const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+            const links = [...document.querySelectorAll('.smart-links a')];
+            function activeLink() {
+                const current = links.find(a => a.hash === location.hash) || links[0];
+                links.forEach(a => a === current ? a.setAttribute('aria-current','location') : a.removeAttribute('aria-current'));
+            }
+            window.addEventListener('hashchange', activeLink);
+            activeLink();
+
+            const strip = document.querySelector('.status-line');
+            function updateStrip() {
+                if (!strip) return;
+                const numbers = [...strip.querySelectorAll('b')].map(b => Math.max(0,Number(b.textContent.trim()) || 0));
+                const total = numbers.reduce((sum,n) => sum+n, 0);
+                strip.querySelectorAll('i').forEach((bar,i) => {
+                    bar.style.width = (total ? numbers[i]*100/total : 0) + '%';
+                });
+            }
+            if (strip) {
+                requestAnimationFrame(() => requestAnimationFrame(updateStrip));
+                new MutationObserver(updateStrip).observe(strip,{childList:true,characterData:true,subtree:true});
+            }
+
+            // Keep the server-rendered values intact, even during a live decision.
+            if (reduce.matches) return;
+            document.querySelectorAll('#companyAnalytics button > div > span:first-child, .achievement-item strong').forEach((node,index) => {
+                const raw = node.textContent.trim();
+                if (!/^[1-9][0-9]*$/.test(raw)) return;
+                const value = Number(raw);
+                node.style.setProperty('--count-color',getComputedStyle(node).color);
+                node.dataset.rolling = '0';
+                const start = performance.now() + index * 70;
+                function frame(now) {
+                    const f = Math.min(1, Math.max(0, (now-start)/640));
+                    if (reduce.matches || f >= 1 || !node.isConnected || node.textContent.trim() !== raw) {
+                        delete node.dataset.rolling;
+                        node.style.removeProperty('--count-color');
+                        return;
+                    }
+                    node.dataset.rolling = String(Math.floor(value*(1-(1-f)**3)));
+                    requestAnimationFrame(frame);
+                }
+                requestAnimationFrame(frame);
+            });
+        })();
     </script>
 </body>
 </html>

@@ -12,8 +12,8 @@ using SmartHR.Data;
 namespace SmartHR.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261222183450_AddEmployeeAchievements")]
-    partial class AddEmployeeAchievements
+    [Migration("20261225185310_UpdateSmartHR")]
+    partial class UpdateSmartHR
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

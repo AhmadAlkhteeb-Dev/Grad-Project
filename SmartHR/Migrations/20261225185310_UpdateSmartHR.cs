@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace SmartHR.Migrations
 {
     /// <inheritdoc />
-    public partial class AddEmployeeAchievements : Migration
+    public partial class UpdateSmartHR : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
