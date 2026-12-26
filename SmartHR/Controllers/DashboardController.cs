@@ -81,10 +81,12 @@ namespace SmartHR_Platform.Controllers
 
     public interface IDashboardService
     {
+        (bool IsAuthenticated, string Role, string UserName) BindSession(ISession session, string? loginIdentifier = null);
+        (string? Key, string? Name) Attachment(int id);
         DashboardViewData GetDashboardData(string role, string employeeName);
-        Task SubmitRequestAsync(EmployeeRequest model, IFormFile? attachmentFile, bool isAnonymous, string webRootPath);
-        void EditRequest(int id, string? details, DateTime? startDate, DateTime? endDate, string? exitTime, decimal? advanceAmount, decimal? currentSalary, decimal? requestedRaiseAmount);
-        void CancelRequest(int id);
+        Task SubmitRequestAsync(EmployeeRequest model, IFormFile? attachmentFile, bool isAnonymous, string contentRootPath);
+        bool EditRequest(int id, string? details, DateTime? startDate, DateTime? endDate, string? exitTime, decimal? advanceAmount, decimal? currentSalary, decimal? requestedRaiseAmount);
+        bool CancelRequest(int id);
         (bool Success, string Message, object? Payload) DecideRequest(int id, bool isApproved, string? managerNote);
         (bool Success, string Message, object? Payload) BulkApprove(BulkApproveRequest? payload);
         (bool Success, string Message, SupportTicketItem? Ticket) SubmitSupportTicket(string? category, string? priority, string? description, string? queryEmployeeName, string? identityName);
@@ -95,6 +97,81 @@ namespace SmartHR_Platform.Controllers
     public class DashboardService : IDashboardService
     {
         private readonly AppDbContext _dbContext;
+        // DashboardService is scoped to one HTTP request.
+        private Employee? _actor;
+        private string _role = "";
+        private Employee Actor => _actor ?? throw new UnauthorizedAccessException();
+
+        public (bool IsAuthenticated, string Role, string UserName) BindSession(ISession session, string? loginIdentifier = null)
+        {
+            var code = session.GetString("SmartHR_Identifier");
+            var role = session.GetString("SmartHR_Role");
+            _actor = null;
+            _role = "";
+            if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(role))
+                return (false, "", "");
+
+            var row = _dbContext.Employees.AsNoTracking()
+                .SingleOrDefault(e => e.EmployeeCode == code && e.Status == "Active");
+            string actual = row?.Role?.Trim().ToLowerInvariant() switch
+            {
+                "admin" or "administrator" or "مدير النظام" => "Admin",
+                "manager" or "مدير مباشر" or "مدير" => "Manager",
+                "hr" or "human resources" or "موارد بشرية" => "HR",
+                "employee" or "موظف" => "Employee",
+                _ => ""
+            };
+            if (loginIdentifier != null && row != null)
+            {
+                string login = loginIdentifier.Trim();
+                if (login.Length == 0 || !(row.EmployeeCode.Equals(login, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(row.Email, login, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(row.FullName, login, StringComparison.OrdinalIgnoreCase)))
+                {
+                    session.Clear();
+                    return (false, "", "");
+                }
+            }
+            if (row == null || actual == "" || role != actual ||
+                string.IsNullOrWhiteSpace(row.FullName))
+            {
+                session.Clear();
+                return (false, "", "");
+            }
+
+            _actor = row;
+            _role = actual;
+            session.SetString("SmartHR_UserName", row.FullName);
+            return (true, actual, row.FullName);
+        }
+
+        private IQueryable<DbRequest> ScopedRequests()
+        {
+            if (_actor == null) return _dbContext.EmployeeRequests.Where(r => false);
+            var id = Actor.EmployeeId;
+            var all = _dbContext.EmployeeRequests.AsNoTracking();
+            var named = all.Where(r => r.EmployeeId != null && r.RequestType != "AnonymousReport");
+            return _role switch
+            {
+                "Employee" => named.Where(r => r.EmployeeId == id),
+                "Manager" => named.Where(r => r.EmployeeId != id &&
+                    _dbContext.Employees.Any(e => e.EmployeeId == r.EmployeeId &&
+                        e.ManagerId == id && e.Status == "Active")),
+                "HR" => all.Where(r => r.RequestType == "AnonymousReport" ||
+                    (r.EmployeeId != null && r.EmployeeId != id && r.ManagerStatus == "Approved")),
+                "Admin" => named,
+                _ => all.Where(r => false)
+            };
+        }
+
+        public (string? Key, string? Name) Attachment(int id)
+        {
+            var item = ScopedRequests().Where(r => r.RequestId == id)
+                .Select(r => new { r.AttachmentPath, r.AttachmentName }).SingleOrDefault();
+            return (item?.AttachmentPath, item?.AttachmentName);
+        }
+
+        private static readonly Dictionary<string, int> TicketOwners = new();
         private static readonly object _syncLock = new();
 
         private static readonly List<AuditLogEntry> _auditLogs =
@@ -319,7 +396,7 @@ namespace SmartHR_Platform.Controllers
 
         private List<EmployeeRequest> LoadAllUiRequests()
         {
-            var dbItems = _dbContext.EmployeeRequests
+            var dbItems = ScopedRequests()
                 .AsNoTracking()
                 .Include(r => r.Employee)
                     .ThenInclude(e => e!.Department)
@@ -327,7 +404,20 @@ namespace SmartHR_Platform.Controllers
                 .ThenByDescending(r => r.RequestId)
                 .ToList();
 
-            return dbItems.Select(MapToUiRequest).ToList();
+            return dbItems.Select(row =>
+            {
+                var ui = MapToUiRequest(row);
+                if (_role == "Manager")
+                {
+                    ui.CurrentSalary = null;
+                    // The manager queue reflects the first stage only.
+                    if (row.ManagerStatus == "Approved") ui.Status = RequestStatus.Approved;
+                }
+                if (ui.IsAnonymous) ui.CurrentSalary = null;
+                if (!string.IsNullOrWhiteSpace(row.AttachmentPath))
+                    ui.AttachmentPath = $"/Dashboard/DownloadAttachment/{row.RequestId}";
+                return ui;
+            }).ToList();
         }
 
         private List<DepartmentStabilityItem> BuildDepartmentStabilities(List<AttritionPrediction> latestPredictions)
@@ -441,45 +531,34 @@ namespace SmartHR_Platform.Controllers
 
         public DashboardViewData GetDashboardData(string role, string employeeName)
         {
-            var validRoles = new[] { "Employee", "Manager", "HR", "Admin" };
-            var normalizedRole = validRoles.Contains(role) ? role : "Employee";
-            var normalizedName = SanitizeText(employeeName, "موظف");
-
-            bool canViewCompanyAnalytics = normalizedRole is "Manager" or "HR";
-            bool canViewAuditTrail = normalizedRole == "Admin";
-
+            // Do not grant permissions based on the parameters supplied by callers.
+            var normalizedRole = _role;
+            var normalizedName = _actor?.FullName ?? "";
+            bool canViewCompanyAnalytics = _role == "HR";
+            bool canViewAuditTrail = _role == "Admin";
             var allUiRequests = LoadAllUiRequests();
-
-            var latestPredictions = _dbContext.AttritionPredictions
-                .AsNoTracking()
-                .Where(p => p.IsLatest)
+            var actorId = _actor?.EmployeeId ?? -1;
+            var latestPredictions = _dbContext.AttritionPredictions.AsNoTracking()
+                .Where(p => p.IsLatest && (canViewCompanyAnalytics ||
+                    (_role == "Manager" && _dbContext.Employees.Any(e =>
+                        e.EmployeeId == p.EmployeeId && e.ManagerId == actorId && e.Status == "Active"))))
                 .ToList();
 
-            int satisfactionScore = 88;
+            int satisfactionScore = 0;
             if (latestPredictions.Count > 0)
             {
                 var avgRiskPct = latestPredictions.Average(p => NormalizeRiskPercent((double)p.RiskProbability));
                 satisfactionScore = Math.Clamp((int)Math.Round(100.0 - avgRiskPct), 10, 99);
             }
 
-            var departmentStabilities = BuildDepartmentStabilities(latestPredictions);
-            var highRiskEmployees = BuildHighRiskEmployees(latestPredictions);
-
-            List<EmployeeRequest> visibleRequests = normalizedRole switch
-            {
-                "Employee" => allUiRequests
-                    .Where(r => !r.IsAnonymous && string.Equals(r.EmployeeName, normalizedName, StringComparison.OrdinalIgnoreCase))
-                    .ToList(),
-                "Manager" => allUiRequests
-                    .Where(r => !r.IsAnonymous)
-                    .ToList(),
-                "HR" => allUiRequests.ToList(),
-                _ => new List<EmployeeRequest>()
-            };
+            var departmentStabilities = canViewCompanyAnalytics
+                ? BuildDepartmentStabilities(latestPredictions) : new List<DepartmentStabilityItem>();
+            var highRiskEmployees = latestPredictions.Count == 0 ? new List<HighRiskEmployeeItem>() : BuildHighRiskEmployees(latestPredictions);
+            var visibleRequests = normalizedRole == "Admin" ? new List<EmployeeRequest>() : allUiRequests;
 
             var allRequestsForHistory = allUiRequests.Where(r => !r.IsAnonymous).ToList();
 
-            var recentDecisions = _dbContext.EmployeeRequests
+            var recentDecisions = ScopedRequests()
                 .AsNoTracking()
                 .Include(r => r.Employee)
                 .Where(r => r.RequestType != "AnonymousReport" && (r.ManagerStatus != "Pending" || r.HRStatus != "Pending"))
@@ -514,7 +593,8 @@ namespace SmartHR_Platform.Controllers
             lock (_syncLock)
             {
                 var auditLogs = canViewAuditTrail ? _auditLogs.ToList() : new List<AuditLogEntry>();
-                var supportTickets = _supportTickets.ToList();
+                var supportTickets = _supportTickets.Where(t => canViewAuditTrail ||
+                    (TicketOwners.TryGetValue(t.TicketNo, out var owner) && owner == actorId)).ToList();
 
                 return new DashboardViewData(
                     CurrentRole: normalizedRole,
@@ -539,42 +619,32 @@ namespace SmartHR_Platform.Controllers
             }
         }
 
-        public async Task SubmitRequestAsync(EmployeeRequest model, IFormFile? attachmentFile, bool isAnonymous, string webRootPath)
+        public async Task SubmitRequestAsync(EmployeeRequest model, IFormFile? attachmentFile, bool isAnonymous, string contentRootPath)
         {
             string dbType = MapUiTypeToDbType(model.Type, isAnonymous);
             bool anonFlag = isAnonymous || dbType == "AnonymousReport";
 
-            Employee? employeeEntity = null;
-            if (!anonFlag)
-            {
-                string targetEmployee = string.IsNullOrWhiteSpace(model.EmployeeName)
-                    ? "عمر الخطيب"
-                    : SanitizeText(model.EmployeeName, "عمر الخطيب");
-
-                employeeEntity = await _dbContext.Employees
-                    .FirstOrDefaultAsync(e => e.FullName == targetEmployee || e.EmployeeCode == targetEmployee)
-                    ?? await _dbContext.Employees.OrderBy(e => e.EmployeeId).FirstAsync();
-            }
+            Employee? employeeEntity = anonFlag ? null : Actor;
 
             string? attachmentPath = null;
             string? attachmentName = null;
 
             if (attachmentFile is { Length: > 0 })
             {
-                string uploadsFolder = Path.Combine(webRootPath, "uploads");
+                string uploadsFolder = Path.Combine(contentRootPath, "App_Data", "RequestFiles");
                 if (!Directory.Exists(uploadsFolder))
                 {
                     Directory.CreateDirectory(uploadsFolder);
                 }
 
                 string safeFileName = Path.GetFileName(attachmentFile.FileName);
-                string uniqueFileName = $"{Guid.NewGuid()}_{safeFileName}";
+                string uniqueFileName = Guid.NewGuid().ToString("N");
                 string filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
-                await using var stream = new FileStream(filePath, FileMode.Create);
+                await using var stream = new FileStream(filePath, FileMode.CreateNew);
                 await attachmentFile.CopyToAsync(stream);
 
-                attachmentPath = "/uploads/" + uniqueFileName;
+                attachmentPath = "private:" + uniqueFileName;
                 attachmentName = safeFileName;
             }
 
@@ -604,7 +674,7 @@ namespace SmartHR_Platform.Controllers
                 EndDate = model.EndDate,
                 ExitTime = parsedExitTime,
                 AdvanceAmount = model.AdvanceAmount,
-                CurrentSalary = model.CurrentSalary ?? employeeEntity?.CurrentSalary,
+                CurrentSalary = employeeEntity?.CurrentSalary,
                 RequestedRaiseAmount = model.RequestedRaiseAmount,
                 AttachmentPath = attachmentPath,
                 AttachmentName = attachmentName,
@@ -629,174 +699,177 @@ namespace SmartHR_Platform.Controllers
             }
         }
 
-        public void EditRequest(int id, string? details, DateTime? startDate, DateTime? endDate, string? exitTime, decimal? advanceAmount, decimal? currentSalary, decimal? requestedRaiseAmount)
+        public bool EditRequest(int id, string? details, DateTime? startDate, DateTime? endDate, string? exitTime, decimal? advanceAmount, decimal? currentSalary, decimal? requestedRaiseAmount)
         {
-            var dbReq = _dbContext.EmployeeRequests.FirstOrDefault(r => r.RequestId == id);
-            if (dbReq != null && dbReq.ManagerStatus == "Pending" && dbReq.HRStatus == "Pending")
+            if (_role != "Employee") return false;
+            var query = Editable(id);
+            var existing = query.SingleOrDefault();
+            if (existing == null) return false;
+            var text = details == null ? existing.Description : SanitizeText(details, existing.Description ?? "");
+            var time = existing.ExitTime;
+            if (!string.IsNullOrWhiteSpace(exitTime))
             {
-                if (details != null) dbReq.Description = SanitizeText(details, dbReq.Description ?? string.Empty);
-                dbReq.StartDate = startDate;
-                dbReq.EndDate = endDate;
-                if (!string.IsNullOrWhiteSpace(exitTime) && TimeSpan.TryParse(exitTime, out var ts))
-                    dbReq.ExitTime = ts;
-                if (advanceAmount.HasValue) dbReq.AdvanceAmount = advanceAmount;
-                if (currentSalary.HasValue) dbReq.CurrentSalary = currentSalary;
-                if (requestedRaiseAmount.HasValue) dbReq.RequestedRaiseAmount = requestedRaiseAmount;
-
-                _dbContext.SaveChanges();
-
-                lock (_syncLock)
-                {
-                    _auditLogs.Insert(0, new AuditLogEntry
-                    {
-                        Id = GetNextAuditIdLocked(),
-                        Action = "تعديل طلب معلق",
-                        PerformedBy = "مستخدم النظام",
-                        Timestamp = DateTime.Now,
-                        Details = $"تعديل بيانات الطلب #{id}"
-                    });
-                }
+                if (!TimeSpan.TryParse(exitTime, out var parsed) || parsed < TimeSpan.Zero ||
+                    parsed >= TimeSpan.FromDays(1)) return false;
+                time = parsed;
             }
+            if (startDate > endDate || advanceAmount < 0 || requestedRaiseAmount < 0) return false;
+            int changed = query.ExecuteUpdate(set => set
+                .SetProperty(r => r.Description, text)
+                .SetProperty(r => r.StartDate, startDate)
+                .SetProperty(r => r.EndDate, endDate)
+                .SetProperty(r => r.ExitTime, time)
+                .SetProperty(r => r.AdvanceAmount, advanceAmount ?? existing.AdvanceAmount)
+                .SetProperty(r => r.RequestedRaiseAmount, requestedRaiseAmount ?? existing.RequestedRaiseAmount));
+            if (changed == 1) LogDecision(id, "تعديل طلب معلق");
+            return changed == 1;
         }
 
-        public void CancelRequest(int id)
+        private IQueryable<DbRequest> Editable(int id)
         {
-            var dbReq = _dbContext.EmployeeRequests.FirstOrDefault(r => r.RequestId == id);
-            if (dbReq != null && dbReq.ManagerStatus == "Pending" && dbReq.HRStatus == "Pending")
-            {
-                dbReq.ManagerStatus = "Rejected";
-                dbReq.HRStatus = "Rejected";
-                _dbContext.SaveChanges();
-
-                lock (_syncLock)
-                {
-                    _auditLogs.Insert(0, new AuditLogEntry
-                    {
-                        Id = GetNextAuditIdLocked(),
-                        Action = "إلغاء طلب من الموظف",
-                        PerformedBy = "مستخدم النظام",
-                        Timestamp = DateTime.Now,
-                        Details = $"إلغاء الطلب #{id}"
-                    });
-                }
-            }
+            var owner = Actor.EmployeeId;
+            return _dbContext.EmployeeRequests.AsNoTracking().Where(r =>
+                r.RequestId == id && r.EmployeeId == owner && r.RequestType != "AnonymousReport" &&
+                r.ManagerStatus == "Pending" && r.HRStatus == "Pending");
         }
 
-        public (bool Success, string Message, object? Payload) DecideRequest(int id, bool isApproved, string? managerNote)
+        public bool CancelRequest(int id)
         {
-            var dbReq = _dbContext.EmployeeRequests
-                .Include(r => r.Employee)
-                .FirstOrDefault(r => r.RequestId == id && r.RequestType != "AnonymousReport");
+            if (_role != "Employee") return false;
+            int changed = Editable(id).ExecuteUpdate(set => set
+                .SetProperty(r => r.ManagerStatus, "Rejected")
+                .SetProperty(r => r.HRStatus, "Rejected")
+                .SetProperty(r => r.ManagerNote, "ألغى الموظف الطلب"));
+            if (changed == 1) LogDecision(id, "إلغاء طلب من الموظف");
+            return changed == 1;
+        }
 
-            if (dbReq == null)
-            {
-                return (false, "الطلب غير موجود.", null);
-            }
-
-            if (!isApproved && string.IsNullOrWhiteSpace(managerNote))
-            {
-                return (false, "ملاحظة القرار إجبارية عند رفض الطلب.", null);
-            }
-
-            string finalNote = string.IsNullOrWhiteSpace(managerNote)
-                ? "تمت الموافقة على الطلب."
-                : SanitizeText(managerNote, "تمت الموافقة على الطلب.");
-
-            dbReq.ManagerStatus = isApproved ? "Approved" : "Rejected";
-            dbReq.ManagerNote = finalNote;
-            if (!isApproved)
-            {
-                dbReq.HRStatus = "Rejected";
-            }
-
-            _dbContext.SaveChanges();
-
-            string decisionLabel = isApproved ? "مقبول" : "مرفوض";
-            string timeNow = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-            string empName = SanitizeText(dbReq.Employee?.FullName, "موظف");
-
+        private void LogDecision(int id, string action)
+        {
             lock (_syncLock)
             {
                 _auditLogs.Insert(0, new AuditLogEntry
                 {
                     Id = GetNextAuditIdLocked(),
-                    Action = isApproved ? "قبول طلب إداري" : "رفض طلب إداري",
-                    PerformedBy = "المدير المباشر",
+                    Action = action,
+                    PerformedBy = Actor.FullName,
                     Timestamp = DateTime.Now,
-                    Details = $"معرف الطلب #{id} - الحالة: {dbReq.ManagerStatus} ({finalNote})"
+                    Details = $"الطلب #{id} · {_role}"
                 });
             }
-
-            var managerVisible = LoadAllUiRequests().Where(r => !r.IsAnonymous).ToList();
-            var payload = new
-            {
-                success = true,
-                id = dbReq.RequestId,
-                employeeName = empName,
-                status = isApproved ? RequestStatus.Approved.ToString() : RequestStatus.Rejected.ToString(),
-                decisionLabel,
-                note = finalNote,
-                timeText = timeNow,
-                pendingCount = managerVisible.Count(r => r.Status == RequestStatus.Pending),
-                approvedCount = managerVisible.Count(r => r.Status == RequestStatus.Approved),
-                rejectedCount = managerVisible.Count(r => r.Status == RequestStatus.Rejected)
-            };
-
-            return (true, "تم تحديث حالة الطلب.", payload);
         }
 
-        public (bool Success, string Message, object? Payload) BulkApprove(BulkApproveRequest? payload)
+        private IQueryable<DbRequest> Eligible(int[] ids)
         {
-            if (payload?.Ids == null || !payload.Ids.Any())
+            var actorId = Actor.EmployeeId;
+            var requests = _dbContext.EmployeeRequests.AsNoTracking()
+                .Where(r => ids.Contains(r.RequestId) && r.EmployeeId != null &&
+                    r.EmployeeId != actorId && r.RequestType != "AnonymousReport" &&
+                    r.HRStatus == "Pending");
+            return _role switch
             {
-                return (false, "يرجى تحديد طلب واحد على الأقل.", null);
+                "Manager" => requests.Where(r => r.ManagerStatus == "Pending" &&
+                    _dbContext.Employees.Any(e => e.EmployeeId == r.EmployeeId &&
+                        e.ManagerId == actorId && e.Status == "Active")),
+                "HR" => requests.Where(r => r.ManagerStatus == "Approved"),
+                _ => requests.Where(r => false)
+            };
+        }
+
+        public (bool Success, string Message, object? Payload) DecideRequest(int id, bool isApproved, string? managerNote)
+            => ApplyDecisions(new[] { id }, isApproved, managerNote, false);
+
+        public (bool Success, string Message, object? Payload) BulkApprove(BulkApproveRequest? payload)
+            => ApplyDecisions(payload?.Ids?.Distinct().ToArray() ?? Array.Empty<int>(), true, payload?.Note, true);
+
+        private (bool Success, string Message, object? Payload) ApplyDecisions(
+            int[] ids, bool approve, string? note, bool bulk)
+        {
+            if (_role is not ("HR" or "Manager") || ids.Length is < 1 or > 100 || ids.Any(i => i <= 0))
+                return (false, "اختر من طلب واحد إلى 100 طلب ضمن صلاحيتك.", null);
+            if ((!approve && string.IsNullOrWhiteSpace(note)) || note?.Length > 500)
+                return (false, "سبب الرفض مطلوب، والحد الأقصى 500 حرف.", null);
+
+            bool hr = _role == "HR";
+            var next = approve ? "Approved" : "Rejected";
+            var label = !approve ? "مرفوض" : hr ? "مقبول نهائياً" : "بانتظار الموارد البشرية";
+            var finalNote = SanitizeText(note, label);
+            var eligible = Eligible(ids);
+            var rows = eligible.Select(r => new {
+                r.RequestId,
+                r.ManagerNote,
+                Name = r.Employee == null ? "" : r.Employee.FullName
+            }).ToList();
+            const string unavailable = "بعض الطلبات خارج صلاحيتك أو تغيرت حالتها. حدّث الصفحة.";
+            if (rows.Count != ids.Length) return (false, unavailable, null);
+
+            // There is only one shared note column. Preserve the manager's text.
+            if (hr && !bulk && !string.IsNullOrWhiteSpace(note))
+            {
+                var combined = (rows[0].ManagerNote ?? "") + " | HR: " + finalNote;
+                if (combined.Length > 500) return (false, "اختصر الملاحظة لتتسع مع ملاحظة المدير.", null);
             }
+            if (hr && bulk && !string.IsNullOrWhiteSpace(note) &&
+                rows.Any(x => (x.ManagerNote?.Length ?? 0) + 7 + finalNote.Length > 500))
+                return (false, "الملاحظة الجماعية تتجاوز المساحة المتاحة.", null);
 
-            string note = string.IsNullOrWhiteSpace(payload.Note)
-                ? "تمت الموافقة الجماعية من المدير المباشر."
-                : SanitizeText(payload.Note, "تمت الموافقة الجماعية من المدير المباشر.");
-
-            string timeNow = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-            var updated = new List<object>();
-
-            var targetRequests = _dbContext.EmployeeRequests
-                .Include(r => r.Employee)
-                .Where(r => payload.Ids.Contains(r.RequestId) && r.RequestType != "AnonymousReport" && r.ManagerStatus == "Pending")
-                .ToList();
-
-            foreach (var req in targetRequests)
+            var strategy = _dbContext.Database.CreateExecutionStrategy();
+            bool saved = strategy.Execute(() =>
             {
-                req.ManagerStatus = "Approved";
-                req.ManagerNote = note;
-                updated.Add(new { id = req.RequestId, employeeName = SanitizeText(req.Employee?.FullName, "موظف"), note, timeText = timeNow });
+                using var tx = _dbContext.Database.BeginTransaction();
+                int count;
+                if (!hr)
+                    count = eligible.ExecuteUpdate(set => set
+                        .SetProperty(r => r.ManagerStatus, next)
+                        .SetProperty(r => r.ManagerNote, finalNote));
+                else if (string.IsNullOrWhiteSpace(note))
+                    count = eligible.ExecuteUpdate(set => set.SetProperty(r => r.HRStatus, next));
+                else
+                    count = eligible.ExecuteUpdate(set => set.SetProperty(r => r.HRStatus, next)
+                        .SetProperty(r => r.ManagerNote, r => (r.ManagerNote ?? "") + " | HR: " + finalNote));
 
-                lock (_syncLock)
+                if (count != ids.Length) { tx.Rollback(); return false; }
+                tx.Commit();
+                return true;
+            });
+            if (!saved) return (false, unavailable, null);
+            foreach (var id in ids) LogDecision(id, label);
+            var visible = LoadAllUiRequests().Where(r => !r.IsAnonymous).ToList();
+            int pendingCount = visible.Count(r => r.Status == RequestStatus.Pending);
+            int approvedCount = visible.Count(r => r.Status == RequestStatus.Approved);
+            int rejectedCount = visible.Count(r => r.Status == RequestStatus.Rejected);
+            var timeText = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+            var updated = rows.Select(x => new {
+                id = x.RequestId,
+                employeeName = x.Name,
+                note = finalNote,
+                timeText,
+                decisionLabel = label
+            }).ToList();
+            if (bulk)
+                return (true, label, new
                 {
-                    _auditLogs.Insert(0, new AuditLogEntry
-                    {
-                        Id = GetNextAuditIdLocked(),
-                        Action = "موافقة جماعية",
-                        PerformedBy = "المدير المباشر",
-                        Timestamp = DateTime.Now,
-                        Details = $"ضمن دفعة - اعتماد الطلب #{req.RequestId}"
-                    });
-                }
-            }
-
-            _dbContext.SaveChanges();
-
-            var managerVisible = LoadAllUiRequests().Where(r => !r.IsAnonymous).ToList();
-            var responsePayload = new
+                    success = true,
+                    count = updated.Count,
+                    updated,
+                    pendingCount,
+                    approvedCount,
+                    rejectedCount
+                });
+            return (true, label, new
             {
                 success = true,
-                count = updated.Count,
-                updated,
-                pendingCount = managerVisible.Count(r => r.Status == RequestStatus.Pending),
-                approvedCount = managerVisible.Count(r => r.Status == RequestStatus.Approved),
-                rejectedCount = managerVisible.Count(r => r.Status == RequestStatus.Rejected)
-            };
-
-            return (true, "تمت الموافقة الجماعية.", responsePayload);
+                id = ids[0],
+                employeeName = rows[0].Name,
+                status = next,
+                finalStatus = approve && !hr ? "Pending" : next,
+                decisionLabel = label,
+                note = finalNote,
+                timeText,
+                pendingCount,
+                approvedCount,
+                rejectedCount
+            });
         }
 
         public (bool Success, string Message, SupportTicketItem? Ticket) SubmitSupportTicket(string? category, string? priority, string? description, string? queryEmployeeName, string? identityName)
@@ -815,6 +888,7 @@ namespace SmartHR_Platform.Controllers
 
                 var item = new SupportTicketItem(ticketNo, cat, prio, SanitizeText(description, string.Empty), "مفتوحة", timeNow);
                 _supportTickets.Insert(0, item);
+                TicketOwners[ticketNo] = Actor.EmployeeId;
 
                 string performedBy = !string.IsNullOrWhiteSpace(queryEmployeeName)
                     ? SanitizeText(queryEmployeeName, "مستخدم النظام")
@@ -886,8 +960,10 @@ namespace SmartHR_Platform.Controllers
 
         public byte[] BuildExecutiveReportBytes()
         {
+            if (_role is not ("Admin" or "HR")) throw new UnauthorizedAccessException();
             var totalRequests = _dbContext.EmployeeRequests.Count();
-            var pendingRequests = _dbContext.EmployeeRequests.Count(r => r.ManagerStatus == "Pending" || r.HRStatus == "Pending");
+            var pendingRequests = _dbContext.EmployeeRequests.Count(r => r.RequestType != "AnonymousReport" &&
+                r.ManagerStatus != "Rejected" && r.HRStatus == "Pending");
             var approvedRequests = _dbContext.EmployeeRequests.Count(r => r.ManagerStatus == "Approved" && r.HRStatus == "Approved");
             var anonymousReports = _dbContext.EmployeeRequests.Count(r => r.RequestType == "AnonymousReport");
             var highRiskCount = _dbContext.AttritionPredictions.Count(p => p.IsLatest && p.RiskLevel.ToLower() == "high");
@@ -905,6 +981,7 @@ namespace SmartHR_Platform.Controllers
         }
     }
 
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public class DashboardController : Controller
     {
         private readonly IWebHostEnvironment _env;
@@ -929,13 +1006,28 @@ namespace SmartHR_Platform.Controllers
 
         private (bool IsAuthenticated, string Role, string UserName) GetSessionUser()
         {
-            var role = HttpContext.Session.GetString("SmartHR_Role");
-            var userName = HttpContext.Session.GetString("SmartHR_UserName");
+            return _dashboardService.BindSession(HttpContext.Session);
+        }
 
-            if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(userName))
-                return (false, string.Empty, string.Empty);
+        [HttpGet]
+        public IActionResult DownloadAttachment(int id)
+        {
+            ApplyNoCacheHeaders();
+            if (!GetSessionUser().IsAuthenticated) return RedirectToAction("Login");
+            var (key, name) = _dashboardService.Attachment(id);
+            if (string.IsNullOrWhiteSpace(key)) return NotFound();
+            string file;
+            if (key.StartsWith("private:", StringComparison.Ordinal) &&
+                Guid.TryParseExact(key[8..], "N", out var token))
+                file = Path.Combine(_env.ContentRootPath, "App_Data", "RequestFiles", token.ToString("N"));
+            else if (key.StartsWith("/uploads/", StringComparison.Ordinal) &&
+                Path.GetFileName(key) == key[9..] && !key.Contains(".."))
+                file = Path.Combine(_env.WebRootPath, "uploads", Path.GetFileName(key));
+            else return NotFound();
 
-            return (true, role, userName);
+            if (!System.IO.File.Exists(file)) return NotFound();
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            return PhysicalFile(file, "application/octet-stream", Path.GetFileName(name ?? $"request-{id}"));
         }
 
         private bool HasRole(params string[] allowedRoles)
@@ -960,7 +1052,7 @@ namespace SmartHR_Platform.Controllers
                 return RedirectToAction("Index");
             }
 
-            ViewBag.DemoAccounts = _authService.GetDemoAccounts();
+            ViewBag.DemoAccounts = Array.Empty<AuthenticatedUserSession>();
             return View(new LoginViewModel());
         }
 
@@ -972,7 +1064,7 @@ namespace SmartHR_Platform.Controllers
 
             if (!ModelState.IsValid)
             {
-                ViewBag.DemoAccounts = _authService.GetDemoAccounts();
+                ViewBag.DemoAccounts = Array.Empty<AuthenticatedUserSession>();
                 return View(model);
             }
 
@@ -980,7 +1072,7 @@ namespace SmartHR_Platform.Controllers
             if (user == null)
             {
                 model.ErrorMessage = "بيانات الدخول غير صحيحة، يرجى التحقق من المعرّف وكلمة المرور.";
-                ViewBag.DemoAccounts = _authService.GetDemoAccounts();
+                ViewBag.DemoAccounts = Array.Empty<AuthenticatedUserSession>();
                 return View(model);
             }
 
@@ -988,6 +1080,13 @@ namespace SmartHR_Platform.Controllers
             HttpContext.Session.SetString("SmartHR_Role", user.Role);
             HttpContext.Session.SetString("SmartHR_UserName", user.DisplayName);
             HttpContext.Session.SetString("SmartHR_Identifier", user.Identifier);
+            if (!_dashboardService.BindSession(HttpContext.Session, model.Identifier ?? "").IsAuthenticated)
+            {
+                HttpContext.Session.Clear();
+                model.ErrorMessage = "الحساب غير نشط أو بيانات الدخول غير صحيحة.";
+                ViewBag.DemoAccounts = Array.Empty<AuthenticatedUserSession>();
+                return View(model);
+            }
 
             return RedirectToAction("Index");
         }
@@ -1044,14 +1143,17 @@ namespace SmartHR_Platform.Controllers
                 return RedirectToAction("Login");
 
             if (!HasRole("Employee", "Manager", "HR"))
-                return Forbid();
+                return StatusCode(403);
 
             if (!isAnonymous)
             {
                 model.EmployeeName = session.UserName;
             }
 
-            await _dashboardService.SubmitRequestAsync(model, attachmentFile, isAnonymous, _env.WebRootPath);
+            if (attachmentFile is { Length: > 10485760 } ||
+                (attachmentFile != null && Path.GetFileName(attachmentFile.FileName).Length > 200))
+                return BadRequest("المرفق يتجاوز 10 ميغابايت أو اسم الملف طويل.");
+            await _dashboardService.SubmitRequestAsync(model, attachmentFile, isAnonymous, _env.ContentRootPath);
             return RedirectToAction("Index");
         }
 
@@ -1064,9 +1166,11 @@ namespace SmartHR_Platform.Controllers
                 return RedirectToAction("Login");
 
             if (!HasRole("Employee"))
-                return Forbid();
+                return StatusCode(403);
 
-            _dashboardService.EditRequest(id, details, startDate, endDate, exitTime, advanceAmount, currentSalary, requestedRaiseAmount);
+            if (!ModelState.IsValid || !_dashboardService.EditRequest(id, details, startDate, endDate, exitTime,
+                advanceAmount, currentSalary, requestedRaiseAmount))
+                return Conflict("الطلب غير متاح للتعديل أو البيانات غير صالحة.");
             return RedirectToAction("Index");
         }
 
@@ -1079,9 +1183,9 @@ namespace SmartHR_Platform.Controllers
                 return RedirectToAction("Login");
 
             if (!HasRole("Employee"))
-                return Forbid();
+                return StatusCode(403);
 
-            _dashboardService.CancelRequest(id);
+            if (!_dashboardService.CancelRequest(id)) return Conflict("الطلب غير متاح للإلغاء.");
             return RedirectToAction("Index");
         }
 
@@ -1104,6 +1208,8 @@ namespace SmartHR_Platform.Controllers
                     : Forbid();
             }
 
+            if (!ModelState.IsValid || !ModelState.ContainsKey("isApproved"))
+                return BadRequest(new { success = false, message = "حدّد القرار." });
             var result = _dashboardService.DecideRequest(id, isApproved, managerNote);
 
             if (!result.Success)
@@ -1129,6 +1235,7 @@ namespace SmartHR_Platform.Controllers
             if (!HasRole("Manager", "HR"))
                 return Json(new { success = false, message = "غير مصرح لك بالموافقة الجماعية." });
 
+            if (!ModelState.IsValid) return BadRequest(new { success = false, message = "بيانات غير صالحة." });
             var result = _dashboardService.BulkApprove(payload);
 
             if (!result.Success)
@@ -1184,8 +1291,8 @@ namespace SmartHR_Platform.Controllers
             if (!session.IsAuthenticated)
                 return RedirectToAction("Login");
 
-            if (!HasRole("Manager", "HR", "Admin"))
-                return Forbid();
+            if (!HasRole("HR", "Admin"))
+                return StatusCode(403);
 
             var fileBytes = _dashboardService.BuildExecutiveReportBytes();
             return File(fileBytes, "text/plain; charset=utf-8", $"Executive_HR_Report_{DateTime.Now:yyyyMMdd}.txt");

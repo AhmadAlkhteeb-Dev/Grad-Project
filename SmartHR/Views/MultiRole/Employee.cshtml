@@ -1,8 +1,19 @@
 ﻿@model SmartHR_Platform.Models.EmployeeDashboardViewModel
+@using System.Linq
+@using System.Collections.Generic
 @{
     Layout = null;
     var achievements = Model.Achievements;
     var requests = Model.MyRequests;
+    bool readOnly = ViewBag.ReadOnly is true;
+    var inbox = ViewBag.Inbox as IEnumerable<SmartHR.Controllers.WorkNote>
+        ?? System.Array.Empty<SmartHR.Controllers.WorkNote>();
+    var mail = inbox.Where(x => x.Kind == "تنبيه" || x.Kind == "تقييم")
+        .OrderByDescending(x => x.At).ToList();
+    var ratingCount = mail.Count(x => x.Kind == "تقييم");
+    var alertCount = mail.Count - ratingCount;
+    // Parse only the server-generated prefix. Keep the employee's description intact.
+    var states = new[] { "بانتظار مراجعة المدير", "بانتظار قرار الموارد البشرية", "مقبول", "مرفوض" };
     var achievementCount = achievements?.Count() ?? 0;
     var requestCount = requests?.Count() ?? 0;
 }
@@ -876,6 +887,370 @@
                 animation: none !important;
             }
         }
+        /* Employee workspace */
+        :root {
+            --muted: #526682;
+            --sky: #205ec6;
+            --sky-dark: #134b9d;
+            --bg: #f3f7fe;
+        }
+
+        [hidden] {
+            display: none !important
+        }
+
+        .top-nav a[aria-current] {
+            color: var(--sky);
+            box-shadow: 0 3px var(--sky);
+            padding-block: 7px
+        }
+
+        .nav-tools, .mail-filters, .mail-head, .request-meta, .welcome-tools {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px
+        }
+
+            .nav-tools form {
+                margin: 0
+            }
+
+            .nav-tools button, .mail-filters button {
+                font-family: inherit;
+                cursor: pointer
+            }
+
+        .welcome {
+            background: linear-gradient(112deg,#0c377d,#1659c4 65%,#2166d0);
+            box-shadow: 0 14px 30px #1447911c
+        }
+
+            .welcome h1, .welcome .role, .welcome .department {
+                color: #fff
+            }
+
+            .welcome .role, .welcome .department {
+                color: #d9ebff
+            }
+
+            .welcome::after {
+                opacity: .35;
+                animation: driftLight 10s ease-in-out infinite alternate
+            }
+
+            .welcome::before {
+                content: "";
+                position: absolute;
+                inset: 0;
+                z-index: -1;
+                pointer-events: none;
+                background: repeating-radial-gradient(ellipse 50% 140% at 20% 155%,transparent 0 10px,#ffffff19 11px,transparent 12px)
+            }
+
+        .welcome-tools {
+            justify-content: flex-end
+        }
+
+            .welcome-tools .secondary {
+                background: #102f6e77;
+                border-color: #a1c6ff;
+                color: white
+            }
+
+                .welcome-tools .secondary:hover {
+                    background: #102f6e
+                }
+
+        .panel, .salary-card, .summary-card {
+            animation: reveal .4s ease-out
+        }
+
+            .panel:target {
+                border-color: #80adea;
+                box-shadow: 0 0 0 4px #dceaff
+            }
+
+        .mail-panel {
+            margin-bottom: 22px;
+            scroll-margin-top: 100px
+        }
+
+        .mail-list {
+            list-style: none;
+            max-height: 350px;
+            overflow: auto;
+            padding: 0 24px;
+            margin: 0
+        }
+
+        .mail-item {
+            display: grid;
+            grid-template-columns: 46px minmax(0,1fr);
+            align-items: start;
+            gap: 14px;
+            padding-block: 19px
+        }
+
+            .mail-item + .mail-item {
+                border-top: 1px solid var(--line)
+            }
+
+        .mail-icon {
+            display: grid;
+            place-items: center;
+            width: 44px;
+            height: 44px;
+            border-radius: 14px;
+            background: var(--sky-soft);
+            color: var(--sky-dark);
+            font-size: 22px;
+            font-weight: 700
+        }
+
+        .is-score .mail-icon, .score {
+            background: #fff2d3;
+            color: #865100
+        }
+
+        .mail-head {
+            justify-content: space-between;
+            color: var(--navy);
+            font-size: 15px;
+            overflow-wrap: anywhere
+        }
+
+            .mail-head time {
+                color: var(--muted);
+                font-size: 12px
+            }
+
+        .mail-item p {
+            margin: 7px 0 0;
+            font-size: 14px;
+            color: var(--ink);
+            white-space: pre-wrap;
+            overflow-wrap: anywhere
+        }
+
+        .score, .state {
+            display: inline-flex;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-weight: 700;
+            font-size: 13px
+        }
+
+        .mail-filters {
+            padding: 4px;
+            border-radius: 13px;
+            background: #eff5ff;
+            gap: 3px
+        }
+
+            .mail-filters button {
+                transition: background .2s,color .2s;
+                padding: 7px 12px;
+                border: 0;
+                border-radius: 10px;
+                color: #34537a;
+                font-weight: 600;
+                background: transparent;
+                font-size: 14px
+            }
+
+                .mail-filters button[aria-pressed=true] {
+                    background: #1859b8;
+                    color: white;
+                    box-shadow: 0 3px 9px #174e982a
+                }
+
+        .request-meta {
+            margin-bottom: 5px;
+            justify-content: space-between;
+            color: var(--navy)
+        }
+
+        .state {
+            background: #fff3d9;
+            color: #875000;
+            font-size: 12px
+        }
+
+            .state.approved {
+                color: #104c9c;
+                background: #e1edff
+            }
+
+            .state.rejected {
+                color: #a7253c;
+                background: #ffebef
+            }
+
+        .request-text {
+            min-width: 0;
+            flex: 1;
+            overflow-wrap: anywhere;
+            white-space: normal
+        }
+
+            .request-text .details-text {
+                display: block;
+                white-space: pre-wrap
+            }
+
+        .request-search-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 9px
+        }
+
+            .request-search-filters .search-input {
+                flex: 1 1 150px;
+                min-width: 0;
+                font-family: inherit
+            }
+
+        .request-list, .achievement-list {
+            max-height: 480px;
+            overflow-y: auto
+        }
+
+        .request-tools {
+            padding: 14px 22px;
+            border-top: 1px solid var(--line);
+            color: var(--sky-dark);
+            font-weight: 700;
+            font-size: 14px
+        }
+
+        .achievement-body h3, .achievement-body p {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere
+        }
+
+        .mail-panel .empty {
+            min-height: 110px
+        }
+
+        .header-inner {
+            gap: 14px
+        }
+
+        .nav-tools .back-link {
+            font-size: 13px;
+            padding: 8px 11px
+        }
+
+        .main :focus-visible, .header :focus-visible {
+            outline: 3px solid #72aaff;
+            outline-offset: 3px
+        }
+
+        @@keyframes driftLight {
+            to {
+                transform: translate(50px,18px) scale(1.15)
+            }
+        }
+
+        @@keyframes reveal {
+            from {
+                opacity: 0;
+                transform: translateY(8px)
+            }
+
+            to {
+                opacity: 1;
+                transform: none
+            }
+        }
+
+        @@media(max-width:1000px) {
+            .header-inner {
+                flex-wrap: wrap;
+                padding-block: 12px
+            }
+
+            .top-nav {
+                order: 3;
+                width: 100%;
+                flex-wrap: wrap
+            }
+
+            html {
+                scroll-padding-top: 130px
+            }
+
+            .welcome-tools {
+                flex-direction: column;
+                align-items: stretch;
+                text-align: center
+            }
+        }
+
+        @@media(max-width:700px) {
+            .welcome-tools {
+                flex-direction: row;
+                justify-content: flex-start
+            }
+
+            .mail-list {
+                padding: 0 15px
+            }
+
+            .mail-item {
+                grid-template-columns: 35px minmax(0,1fr);
+                gap: 10px
+            }
+
+            .mail-icon {
+                width: 35px;
+                height: 35px;
+                font-size: 17px
+            }
+
+            .mail-filters button {
+                font-size: 13px;
+                padding: 7px 9px
+            }
+
+            .nav-tools {
+                gap: 5px
+            }
+
+                .nav-tools .back-link {
+                    padding: 7px 8px;
+                    font-size: 12px
+                }
+
+            html {
+                scroll-padding-top: 8px
+            }
+        }
+
+        @@media(prefers-reduced-motion:reduce) {
+            *, *::after, *::before {
+                animation: none !important;
+                transition: none !important;
+                scroll-behavior: auto !important
+            }
+        }
+
+        @@media print {
+            .salary-card, .mail-panel, .header, .welcome-tools, .request-tools, .search-wrap {
+                display: none !important
+            }
+
+            .request-list, .achievement-list {
+                max-height: none;
+                overflow: visible
+            }
+
+            .welcome, .welcome h1, .welcome .department, .welcome .role {
+                background: white;
+                color: #102747
+            }
+        }
     </style>
 </head>
 <body>
@@ -886,11 +1261,18 @@
                 <span><span class="brand-name">SmartHR</span><span class="brand-caption">ENTERPRISE</span></span>
             </div>
             <nav class="top-nav" aria-label="التنقل داخل بوابة الموظف">
-                <a href="#overview">مساحتي الشخصية</a>
+                <a href="#overview">مساحتي</a>
+                <a href="#inbox">الوارد (@mail.Count)</a>
                 <a href="#achievements">الإنجازات المهنية</a>
                 <a href="#myRequests">طلباتي الوظيفية</a>
             </nav>
-            <a href="/MultiRole/PublicVisitor" class="back-link">العودة للرئيسية العامة <span aria-hidden="true">→</span></a>
+            <div class="nav-tools">
+                <a href="@Url.Action("PublicVisitor", "MultiRole")" class="back-link">الرئيسية</a>
+                <form method="post" action="@Url.Action("Logout","Dashboard")">
+                    @Html.AntiForgeryToken()
+                    <button class="back-link" type="submit">تسجيل الخروج</button>
+                </form>
+            </div>
         </div>
     </header>
 
@@ -900,11 +1282,17 @@
                 <div class="avatar" aria-hidden="true"></div>
                 <div class="profile-content">
                     <p class="role">مساحة العمل الشخصية للموظف</p>
-                    <h1 id="welcomeTitle">أهلاً بك، @Model.EmployeeName</h1>
+                    <h1 id="welcomeTitle">مرحباً، @Model.EmployeeName</h1>
                     <p class="department">القسم الوظيفي: @Model.Department</p>
                 </div>
             </div>
-            <a href="#achievements" class="welcome-link">عرض إنجازاتي ←</a>
+            <div class="welcome-tools">
+                @if (!readOnly)
+                {
+                    <a href="@Url.Action("Index", "Dashboard")#employeeFormCard" class="welcome-link">＋ تقديم طلب وظيفي جديد</a>
+                }
+                <a href="#inbox" class="welcome-link secondary">التنبيهات والتقييمات ←</a>
+            </div>
         </section>
 
         <section class="summary" aria-label="ملخص الموظف">
@@ -917,7 +1305,7 @@
                     <summary><span class="show-text">إظهار الراتب</span><span class="hide-text">إخفاء الراتب</span></summary>
                     <strong class="salary-value">@Model.Salary.ToString("C")</strong>
                 </details>
-                <p class="salary-note">القيمة مخفية في الواجهة حتى تختار عرضها.</p>
+                <p class="salary-note">يُخفى الراتب تلقائياً عند مغادرة التبويب.</p>
             </article>
             <a href="#achievements" class="summary-card">
                 <div><p class="summary-label">الإنجازات المهنية المسجلة</p><strong>@achievementCount</strong></div>
@@ -929,10 +1317,49 @@
             </a>
         </section>
 
+        <section class="panel mail-panel" id="inbox" aria-labelledby="mailTitle">
+            <div class="panel-header">
+                <div>
+                    <h2 id="mailTitle">التنبيهات وتقييمات الأداء</h2>
+                    <p>رسائل المدير المباشر والموارد البشرية، مرتبة من الأحدث.</p>
+                </div>
+                <div class="mail-filters" role="group" aria-label="تصفية الوارد">
+                    <button type="button" data-kind="all" aria-pressed="true">الكل (@mail.Count)</button>
+                    <button type="button" data-kind="تنبيه" aria-pressed="false">التنبيهات (@alertCount)</button>
+                    <button type="button" data-kind="تقييم" aria-pressed="false">التقييمات (@ratingCount)</button>
+                </div>
+            </div>
+            <ul class="mail-list">
+                @foreach (var message in mail)
+                {
+                    bool rating = message.Kind == "تقييم";
+                    var body = message.Body ?? "";
+                    int score = 0;
+                    bool hasScore = rating && body.Length >= 6 && body.Substring(1, 5) == "/5 · "
+                    && int.TryParse(body.Substring(0, 1), out score) && score >= 1 && score <= 5;
+                    <li class="mail-item @(rating ? "is-score" : "")" data-category="@message.Kind">
+                        <span class="mail-icon" aria-hidden="true">@(rating ? "★" : "✉")</span>
+                        <div>
+                            <div class="mail-head">
+                                <b>@message.Kind من @message.From</b>
+                                @if (hasScore)
+                                {
+                                    <span class="score">@score من 5</span>
+                                }
+                                <time dir="ltr" datetime="@message.At.ToString("O")" data-local>@message.At.UtcDateTime.ToString("yyyy/MM/dd HH:mm") UTC</time>
+                            </div>
+                            <p>@(hasScore? body.Substring(6) : body)</p>
+                        </div>
+                    </li>
+                }
+            </ul>
+            <div id="mailEmpty" class="empty" role="status" hidden="@(mail.Count > 0)">لا توجد رسائل في هذا القسم حالياً.</div>
+        </section>
+
         <div class="panels">
             <section class="panel" id="achievements" aria-labelledby="achievementsTitle">
                 <div class="panel-header">
-                    <div><h2 id="achievementsTitle">إنجازاتي المهنية</h2><p>سجل الإنجازات المسجلة في النظام.</p></div>
+                    <div><h2 id="achievementsTitle">إنجازاتي المهنية</h2><p>الإنجازات التي أضافتها الموارد البشرية إلى ملفك.</p></div>
                     <span class="count">@achievementCount إنجاز</span>
                 </div>
                 @if (achievements != null && achievements.Any())
@@ -945,7 +1372,7 @@
                                 <div class="achievement-body">
                                     <h3>@item.Title</h3>
                                     <p class="achievement-description">@item.Description</p>
-                                    <time datetime="@item.AchievedAt.ToString("yyyy-MM-dd")" class="achievement-date">@item.AchievedAt.ToString("yyyy/MM/dd")</time>
+                                    <time data-local datetime="@item.AchievedAt.ToUniversalTime().ToString("O")" class="achievement-date">@item.AchievedAt.ToString("yyyy/MM/dd")</time>
                                 </div>
                             </li>
                         }
@@ -960,20 +1387,48 @@
             <section class="panel" id="myRequests" aria-labelledby="requestsTitle">
                 <div class="panel-header">
                     <div><h2 id="requestsTitle">متابعة طلباتي الوظيفية</h2><p>اطّلع على سجل الطلبات الشخصية.</p></div>
-                    <span class="count">@requestCount طلب</span>
+                    <span id="requestTotal" class="count" aria-live="polite">@requestCount طلب</span>
                 </div>
                 @if (requests != null && requests.Any())
                 {
                     <div class="search-wrap">
                         <label for="employeeRequestSearch">البحث داخل طلباتي</label>
-                        <input id="employeeRequestSearch" class="search-input" type="search" placeholder="ابحث في الطلبات المسجلة..." autocomplete="off" />
+                        <div class="request-search-filters">
+                            <input id="employeeRequestSearch" class="search-input" type="search" placeholder="رقم الطلب أو نوعه..." autocomplete="off" />
+                            <select class="search-input" aria-label="حالة الطلب" id="requestState">
+                                <option value="">جميع الحالات</option>
+                                @foreach (var option in states)
+                                {
+                                    <option value="@option">@option</option>
+                                }
+                            </select>
+                        </div>
                     </div>
                     <ul class="request-list" id="employeeRequests">
                         @foreach (var req in requests)
                         {
-                            <li class="request-entry">
+                            var raw = req ?? "";
+                            int split = raw.IndexOf("): ", System.StringComparison.Ordinal);
+                            var prefix = split < 0 ? raw : raw.Substring(0, split + 1);
+                            var state = states.FirstOrDefault(x => prefix.EndsWith(" (" + x + ")", System.StringComparison.Ordinal));
+                            var title = state == null ? raw : prefix.Substring(0, prefix.Length - state.Length - 3);
+                            var description = state != null && split >= 0 ? raw.Substring(split + 3) : "";
+                            var tag = state == "مقبول" ? "approved" : state == "مرفوض" ? "rejected" : "";
+                            <li class="request-entry" data-state="@state">
                                 <span class="request-icon" aria-hidden="true"></span>
-                                <span class="request-text">@req</span>
+                                <div class="request-text">
+                                    <div class="request-meta">
+                                        <b>@title</b>
+                                        @if (state != null)
+                                        {
+                                            <span class="state @tag">@state</span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(description))
+                                    {
+                                        <span class="details-text">@description</span>
+                                    }
+                                </div>
                             </li>
                         }
                     </ul>
@@ -982,6 +1437,12 @@
                 else
                 {
                     <div class="empty"><strong>لا توجد طلبات مسجلة حالياً</strong> ستظهر الطلبات الوظيفية المسجلة هنا.</div>
+                }
+                @if (!readOnly)
+                {
+                    <div class="request-tools">
+                        <a href="@Url.Action("Index", "Dashboard")#employeeRequestsCard">فتح سجل الطلبات للتعديل أو الإلغاء ←</a>
+                    </div>
                 }
             </section>
         </div>
@@ -992,21 +1453,61 @@
     </footer>
     <script>
         (() => {
-            const search = document.getElementById('employeeRequestSearch');
-            const empty = document.getElementById('requestSearchEmpty');
-            if (!search || !empty) return;
-            const rows = [...document.querySelectorAll('#employeeRequests .request-entry')];
-            search.addEventListener('input', () => {
+            'use strict';
+            const byId = id => document.getElementById(id);
+            const salary = document.querySelector('.salary-details');
+            const conceal = () => { if (salary) salary.open = false; };
+            document.addEventListener('visibilitychange', () => { if (document.hidden) conceal(); });
+            window.addEventListener('pagehide', conceal);
+            window.addEventListener('beforeprint', conceal);
+
+            const mail = Array.from(document.querySelectorAll('.mail-item'));
+            const filters = Array.from(document.querySelectorAll('.mail-filters button'));
+            function filterInbox(kind) {
+                for (const button of filters)
+                    button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
+                for (const row of mail) row.hidden = kind !== 'all' && row.dataset.category !== kind;
+                byId('mailEmpty').hidden = mail.some(row => !row.hidden);
+            }
+            for (const button of filters)
+                button.addEventListener('click', () => filterInbox(button.dataset.kind));
+            filterInbox('all');
+
+            const search = byId('employeeRequestSearch');
+            const status = byId('requestState');
+            const rows = Array.from(document.querySelectorAll('#employeeRequests .request-entry'));
+            function filterRequests() {
+                if (!search || !status) return;
                 const query = search.value.trim().toLocaleLowerCase();
-                let visibleCount = 0;
+                let matches = 0;
                 for (const row of rows) {
-                    const text = row.querySelector('.request-text')?.textContent || '';
-                    const visible = text.toLocaleLowerCase().includes(query);
+                    const visible = (!status.value || status.value === row.dataset.state)
+                        && row.textContent.toLocaleLowerCase().includes(query);
                     row.hidden = !visible;
-                    if (visible) visibleCount++;
+                    if (visible) matches++;
                 }
-                empty.hidden = visibleCount > 0;
-            });
+                byId('requestSearchEmpty').hidden = matches > 0;
+                byId('requestTotal').textContent = matches + ' من ' + rows.length;
+            }
+            search?.addEventListener('input', filterRequests);
+            status?.addEventListener('change', filterRequests);
+            filterRequests();
+
+            const highlight = () => {
+                for (const entry of document.querySelectorAll('.top-nav a')) {
+                    if (entry.hash === (location.hash || '#overview')) entry.setAttribute('aria-current','location');
+                    else entry.removeAttribute('aria-current');
+                }
+            };
+            highlight();
+            window.addEventListener('hashchange', highlight);
+            for (const stamp of document.querySelectorAll('time[data-local]')) {
+                const date = new Date(stamp.dateTime);
+                if (!Number.isNaN(date.getTime())) {
+                    stamp.textContent = date.toLocaleString('ar-JO-u-nu-latn',{dateStyle:'medium',timeStyle:'short'});
+                    stamp.dir = 'auto';
+                }
+            }
         })();
     </script>
 </body>

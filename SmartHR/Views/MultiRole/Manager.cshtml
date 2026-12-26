@@ -1,824 +1,1318 @@
 ﻿@model SmartHR_Platform.Models.ManagerDashboardViewModel
+@using System.Linq
+@using System.Collections.Generic
+@using SmartHR.Controllers
 @{
     Layout = null;
-    var pendingCount = Model.PendingTeamRequests?.Count ?? 0;
+    var work = ViewBag.Work as SmartHR.Controllers.Board;
+    var board = work?.HR == false ? work : null;
+    bool canWrite = board != null && ViewBag.ReadOnly is false;
+    var staff = board?.Staff.Where(x => x.Status == "Active").ToList() ?? new List<SmartHR.Controllers.Person>();
+    var requests = board?.Requests ?? new List<SmartHR.Controllers.Decision>();
+    var queue = requests.Where(x => x.Manager == "Pending" && x.Hr == "Pending").ToList();
+    var history = requests.Except(queue).ToList();
+    var pendingCount = board == null ? (Model.PendingTeamRequests?.Count ?? 0) : queue.Count;
+    var approved = history.Count(x => x.Manager == "Approved");
+    var rejected = history.Count(x => x.Manager == "Rejected");
+    var count = approved + rejected + pendingCount;
+    var first = (int)Math.Round(360.0 * approved / Math.Max(1, count));
+    var next = (int)Math.Round(360.0 * (approved + pendingCount) / Math.Max(1, count));
+    var result = TempData["WorkResult"] as string;
+    string Risk(string? level) => level?.Trim().ToLowerInvariant() switch
+    {
+        "high" or "مرتفع" or "عالي" => "مرتفع",
+        "medium" or "moderate" or "متوسط" => "متوسط",
+        "low" or "منخفض" => "منخفض",
+        _ => "غير متاح"
+    };
+    var high = staff.Count(p => Risk(p.Risk) == "مرتفع");
+    var measured = staff.Count(p => Risk(p.Risk) != "غير متاح");
 }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#24213e" />
-    <title>لوحة المدير - SmartHR</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#091322" />
+    <title>لوحة المدير المباشر | SmartHR</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" />
     <style>
-        :root {
-            --sidebar: #25213f;
-            --sidebar-deep: #1d1a31;
-            --purple: #6650bb;
-            --purple-dark: #503b9d;
-            --purple-light: #f1edff;
-            --ink: #222640;
-            --muted: #687087;
-            --line: #e1e3ec;
-            --bg: #f5f5fa;
-            --white: #fff;
-            --amber: #a65a08;
-            --amber-light: #fff3df;
-            --shadow: 0 10px 30px rgba(33,30,62,.07);
-        }
 
-        *, *::before, *::after {
-            box-sizing: border-box;
+        * {
+            box-sizing: border-box
         }
 
         html {
             scroll-behavior: smooth;
-            scroll-padding-top: 22px;
+            scroll-padding-top: 20px
         }
 
         body {
+            --bg: #071636;
+            --card: #102b60;
+            --edge: #24457b;
+            --accent: #d6e6ff;
+            --banner: #2058ce;
+            --muted: #c1d2ed;
+            --tag: #1e407f;
             margin: 0;
-            min-height: 100vh;
-            min-height: 100dvh;
+            color: white;
             background: var(--bg);
-            color: var(--ink);
-            line-height: 1.75;
-            font-family: "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;
+            font: 16px/1.85 "Cairo","Segoe UI",Tahoma,sans-serif
         }
 
-        h1, h2, h3, p, dl, dd {
-            margin: 0;
+            body.navy {
+                --bg: #091322;
+                --card: #122238;
+                --edge: #263d59;
+                --accent: #ffd38c;
+                --banner: #203b5e;
+                --muted: #c1ccdf;
+                --tag: #21334b
+            }
+
+        main {
+            max-width: 1400px;
+            width: 94%;
+            margin: auto;
+            padding-bottom: 48px
         }
+
+        nav, header, form, .legend {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            flex-wrap: wrap
+        }
+
+        nav {
+            border-bottom: 1px solid var(--edge);
+            padding: 17px 0;
+            margin-bottom: 22px
+        }
+
+            nav b {
+                font-size: 24px;
+                color: var(--accent);
+                margin-inline-end: auto
+            }
 
         a {
             color: inherit;
-            text-decoration: none;
+            text-decoration: none
         }
 
-        button, input {
-            font: inherit;
+        nav a:hover {
+            color: var(--accent)
         }
 
-            a:focus-visible, button:focus-visible, input:focus-visible {
-                outline: 3px solid #b19af5;
-                outline-offset: 4px;
-            }
-
-        ::selection {
-            background: var(--purple);
-            color: white;
+        header, article, .shortcuts a, [role=status] {
+            background: var(--card);
+            border: 1px solid var(--edge);
+            border-radius: 19px;
+            padding: 23px;
+            min-width: 0
         }
 
-        .workspace {
-            min-height: 100vh;
-            min-height: 100dvh;
-            display: grid;
-            grid-template-columns: 248px minmax(0,1fr);
-        }
-        /* Manager navigation */
-        .sidebar {
-            position: sticky;
-            top: 0;
-            align-self: start;
-            min-height: 100vh;
-            min-height: 100dvh;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            gap: 30px;
-            padding: 27px 18px;
-            color: #f5f3ff;
-            background: linear-gradient(180deg,var(--sidebar),var(--sidebar-deep));
-            border-inline-end: 1px solid #3b3659;
-        }
-
-        .brand {
-            direction: ltr;
-            display: flex;
-            align-items: center;
-            gap: 11px;
-            padding: 0 7px 24px;
-            border-bottom: 1px solid #ffffff20;
-        }
-
-        .brand-mark {
-            display: grid;
-            place-items: center;
-            flex-shrink: 0;
-            width: 42px;
-            height: 42px;
-            background: linear-gradient(150deg,#a995ef,#745aca);
-            color: white;
-            border-radius: 13px;
-            font-size: 22px;
-            font-weight: 700;
-            box-shadow: 0 7px 17px #0002;
-        }
-
-        .brand-title {
-            display: block;
-            font-size: 20px;
-            line-height: 1.2;
-            letter-spacing: -.5px;
-            font-weight: 700;
-        }
-
-        .brand-caption {
-            color: #c3b9e8;
-            font-size: 9px;
-            font-weight: 600;
-            letter-spacing: 2px;
-        }
-
-        .manager-profile {
-            margin-top: 24px;
-            display: flex;
-            align-items: center;
-            gap: 11px;
-            padding: 12px;
-            background: #ffffff0c;
-            border: 1px solid #ffffff20;
-            border-radius: 13px;
-        }
-
-        .profile-mark {
-            display: grid;
-            place-items: center;
-            flex-shrink: 0;
-            width: 36px;
-            height: 36px;
-            border-radius: 10px;
-            color: #ece6ff;
-            background: #4a416d;
-            font-weight: 700;
-            font-size: 18px;
-        }
-
-        .manager-profile div {
-            min-width: 0;
-        }
-
-        .manager-profile strong {
-            display: block;
-            color: white;
-            font-size: 13px;
-            font-weight: 700;
-            overflow-wrap: anywhere;
-        }
-
-        .manager-profile p {
-            font-size: 11px;
-            color: #c4badf;
-        }
-
-        .navigation {
-            display: flex;
-            flex-direction: column;
-            gap: 7px;
-            margin-top: 30px;
-        }
-
-        .nav-link {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            border: 1px solid transparent;
-            border-radius: 10px;
-            color: #d5d0e8;
-            font-size: 13px;
-            font-weight: 600;
-            padding: 11px 13px;
-            transition: background .2s,color .2s;
-        }
-
-            .nav-link:hover, .nav-link.active {
-                color: white;
-                background: #493c73;
-                border-color: #62528e;
-            }
-
-            .nav-link span:last-child {
-                color: #d6c5ff;
-            }
-
-        .back-link {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            padding: 13px;
-            border: 1px solid #ffffff26;
-            border-radius: 10px;
-            color: #ddd6ef;
-            font-size: 12px;
-            font-weight: 600;
-            transition: background .2s;
-        }
-
-            .back-link:hover {
-                background: #ffffff16;
-            }
-        /* Main management area */
-        .content {
-            min-width: 0;
-            width: 100%;
-            max-width: 1380px;
-            margin-inline: auto;
-            padding: 36px 38px 50px;
-        }
-
-        .page-header {
+        header {
             position: relative;
             isolation: isolate;
             overflow: hidden;
-            margin-bottom: 23px;
-            display: flex;
-            align-items: center;
             justify-content: space-between;
-            gap: 26px;
-            border: 1px solid #dfdaef;
-            border-radius: 19px;
-            background: linear-gradient(115deg,#ffffff 0%,#f2eefe 100%);
-            padding: 31px;
+            background: linear-gradient(110deg,var(--banner),var(--card));
+            padding: 32px
         }
 
-            .page-header::after {
+            header:before {
                 content: "";
                 position: absolute;
-                width: 230px;
-                height: 230px;
-                left: -114px;
-                bottom: -136px;
-                border: 1px solid #d5c8f8;
-                border-radius: 50%;
-                box-shadow: 0 0 0 30px #d9cef52f,0 0 0 61px #d9cef526;
-                z-index: -1;
-                pointer-events: none;
+                inset: -105% 23% -140% 10%;
+                background: repeating-radial-gradient(ellipse at center,transparent 0 6px,var(--accent) 7px,transparent 8px);
+                transform: rotate(-17deg);
+                opacity: .1;
+                animation: drift 11s infinite alternate ease-in-out;
+                z-index: -1
             }
 
-        .heading-label {
-            color: var(--purple-dark);
-            font-size: 13px;
-            font-weight: 700;
-            margin-bottom: 7px;
+        h1, h2, p {
+            margin: 0
         }
 
-        .page-header h1 {
-            font-size: clamp(25px,3vw,38px);
-            font-weight: 700;
-            letter-spacing: -.4px;
-            line-height: 1.4;
-            overflow-wrap: anywhere;
+        h1 {
+            font-size: clamp(24px,3vw,34px)
         }
 
-        .page-header p:not(.heading-label) {
-            margin-top: 11px;
-            color: var(--muted);
-            font-size: 14px;
-            max-width: 620px;
+        h2 {
+            font-size: 19px;
+            margin-bottom: 14px
         }
 
-        .header-link {
-            white-space: nowrap;
-            border: 1px solid #d2c8ef;
-            border-radius: 10px;
-            background: white;
-            color: var(--purple-dark);
-            font-size: 13px;
-            font-weight: 700;
-            padding: 10px 17px;
-            transition: background .2s,transform .2s;
+        small, header span, p, label {
+            color: var(--muted)
         }
 
-            .header-link:hover {
-                background: var(--purple-light);
-                transform: translateY(-2px);
-            }
+        small {
+            font-size: 15px
+        }
 
-        .metrics {
+        section, .split {
             display: grid;
-            grid-template-columns: repeat(2,minmax(0,1fr));
-            gap: 17px;
-            margin-bottom: 27px;
-        }
-
-        .metric {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
             gap: 16px;
-            position: relative;
-            background: var(--white);
-            border: 1px solid var(--line);
-            border-radius: 16px;
-            padding: 24px;
-            box-shadow: var(--shadow);
-            overflow: hidden;
+            grid-template-columns: repeat(4,1fr)
         }
 
-            .metric::before {
+        .split {
+            grid-template-columns: 1.9fr 1fr
+        }
+
+        main > *, details form {
+            margin-top: 18px
+        }
+
+        nav {
+            margin-top: 0
+        }
+
+        strong {
+            display: block;
+            font-size: 32px
+        }
+
+        article, .shortcuts a, button, .cta {
+            transition: transform .22s,box-shadow .22s,border-color .22s
+        }
+
+        .tiles article {
+            animation: arrive .48s both;
+            position: relative
+        }
+
+            .tiles article:after {
                 content: "";
-                width: 4px;
-                background: var(--purple);
-                inset: 16px 0 16px auto;
                 position: absolute;
-                border-radius: 4px;
+                bottom: 24px;
+                left: 24px;
+                width: 38px;
+                height: 33px;
+                background: repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 9px);
+                clip-path: polygon(0 60%,25% 28%,50% 50%,100% 0,100% 100%,0 100%);
+                opacity: .7
             }
 
-            .metric.pending::before {
-                background: #d89136;
+            .tiles article:last-child strong, .legend span:last-child {
+                color: #ff9b9b
             }
 
-            .metric dt {
-                color: var(--muted);
-                font-size: 14px;
-                font-weight: 600;
+        .legend span:first-child {
+            color: var(--accent)
+        }
+
+        .legend span:nth-child(2) {
+            color: #78c2ff
+        }
+
+        .shortcuts a {
+            color: var(--accent);
+            font-weight: 700;
+            padding: 16px
+        }
+
+            .shortcuts a:after {
+                content: "←";
+                float: left
             }
 
-            .metric dd {
-                font-size: clamp(29px,4vw,42px);
-                color: var(--purple-dark);
-                font-weight: 700;
-                line-height: 1.25;
-                margin-top: 7px;
-            }
+        button, .cta {
+            background: var(--accent);
+            color: #081a36;
+            font: inherit;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            padding: 8px 19px;
+            border-radius: 10px
+        }
 
-            .metric.pending dd {
-                color: var(--amber);
-            }
+        .danger {
+            background: #ffc0bc;
+            color: #641419
+        }
 
-        .metric-icon {
-            position: relative;
-            width: 55px;
-            height: 55px;
+        button:hover, .cta:hover, .shortcuts a:hover, .tiles article:hover {
+            translate: 0 -3px;
+            box-shadow: 0 12px 24px #010c2244;
+            border-color: var(--accent)
+        }
+
+        .ring {
+            margin: 10px auto 22px;
+            border-radius: 50%;
             display: grid;
             place-items: center;
-            flex-shrink: 0;
-            background: var(--purple-light);
-            border-radius: 15px;
-            color: var(--purple-dark);
+            width: 166px;
+            aspect-ratio: 1;
+            background: conic-gradient(var(--accent) var(--ok),#78c2ff var(--ok) var(--next),#ff9b9b var(--next));
+            animation: arrive .6s
         }
 
-            .metric-icon::before, .metric-icon::after {
-                content: "";
-                position: absolute;
+            .ring strong {
+                background: var(--card);
+                border-radius: 50%;
+                width: 81%;
+                aspect-ratio: 1;
+                display: grid;
+                place-items: center
             }
 
-        .team-icon::before {
-            width: 12px;
-            height: 12px;
-            border: 2px solid currentColor;
-            border-radius: 50%;
-            right: 14px;
-            top: 10px;
-            box-shadow: 13px 3px 0 -2px var(--purple-light),13px 3px 0 0 currentColor;
+        .legend {
+            justify-content: space-around;
+            font-size: 14px
         }
 
-        .team-icon::after {
-            width: 27px;
-            height: 14px;
-            border: 2px solid currentColor;
-            border-radius: 12px 12px 4px 4px;
-            bottom: 11px;
+        summary, article p {
+            padding: 12px 0;
+            border-bottom: 1px solid var(--edge);
+            overflow-wrap: anywhere
         }
 
-        .metric.pending .metric-icon {
-            background: var(--amber-light);
-            color: var(--amber);
+        summary {
+            cursor: pointer;
+            font-weight: 600
         }
 
-        .clock-icon::before {
-            width: 27px;
-            height: 27px;
-            border: 2px solid currentColor;
-            border-radius: 50%;
+        em {
+            font-style: normal;
+            color: var(--accent);
+            font-size: 14px;
+            float: left
         }
 
-        .clock-icon::after {
-            width: 9px;
-            height: 10px;
-            border-left: 2px solid currentColor;
-            border-bottom: 2px solid currentColor;
-            top: 17px;
-            left: 27px;
-        }
-        /* Read-only request list */
-        .requests {
-            background: white;
-            border: 1px solid var(--line);
-            border-radius: 18px;
-            box-shadow: var(--shadow);
-            overflow: hidden;
+        details[open] {
+            background: var(--tag);
+            border-radius: 12px;
+            padding: 12px;
+            animation: arrive .25s
         }
 
-        .requests-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 17px;
-            padding: 25px 27px;
-            border-bottom: 1px solid var(--line);
+        form {
+            align-items: end;
+            gap: 12px
         }
 
-            .requests-header h2 {
-                font-size: 21px;
-                font-weight: 700;
-                line-height: 1.4;
+        label {
+            flex: 1 1 215px;
+            min-width: 0
+        }
+
+        input, select {
+            display: block;
+            width: 100%;
+            padding: 9px 12px;
+            border: 1px solid var(--edge);
+            border-radius: 9px;
+            background: var(--bg);
+            color: white;
+            font: inherit
+        }
+
+            input[type=hidden] {
+                display: none
             }
 
-            .requests-header p {
-                font-size: 13px;
-                color: var(--muted);
-                margin-top: 5px;
-            }
-
-        .search {
-            max-width: 100%;
-            min-width: 200px;
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
+        #find {
+            max-width: 400px
         }
 
-            .search label {
-                font-size: 12px;
-                color: #55556d;
-                font-weight: 600;
+        :focus-visible {
+            outline: 3px solid #83d4ff;
+            outline-offset: 3px
+        }
+
+        @@keyframes arrive {
+            from {
+                opacity: 0;
+                transform: translateY(8px)
             }
 
-            .search input {
-                width: 245px;
-                max-width: 100%;
-                background: #f8f8fc;
-                border: 1px solid #d8d8e7;
-                border-radius: 10px;
-                padding: 9px 13px;
-                color: var(--ink);
-                font-size: 14px;
+            to {
+                opacity: 1;
+                transform: none
+            }
+        }
+
+        @@keyframes drift {
+            to {
+                transform: translateX(10%) rotate(-8deg)
+            }
+        }
+
+        @@media(max-width:900px) {
+            .split {
+                grid-template-columns: 1fr
             }
 
-                .search input:focus {
-                    background: white;
-                    border-color: var(--purple);
-                    outline: none;
-                    box-shadow: 0 0 0 3px #6650bb1c;
+            section {
+                grid-template-columns: repeat(2,minmax(0,1fr))
+            }
+
+            nav {
+                gap: 12px;
+                font-size: 14px
+            }
+
+                nav b {
+                    width: 100%
                 }
 
-        .request-list {
-            list-style: none;
-            margin: 0;
-            padding: 0;
+            article, header {
+                padding: 15px
+            }
+
+            em {
+                display: block;
+                float: none
+            }
+
+            .tiles article:after {
+                display: none
+            }
         }
 
-        .request-row {
+        @@media(max-width:450px) {
+            section {
+                gap: 8px
+            }
+
+            .shortcuts a {
+                font-size: 14px;
+                padding: 10px
+            }
+
+                .shortcuts a:after {
+                    display: none
+                }
+        }
+
+        @@media(prefers-reduced-motion:reduce) {
+            *, :before {
+                transition: none !important;
+                animation: none !important;
+                scroll-behavior: auto !important
+            }
+        }
+
+        @@media print {
+            nav, form, button, .shortcuts, #find, #notify, #new, header:before {
+                display: none !important
+            }
+
+            * {
+                color: black !important;
+                background: white !important;
+                animation: none !important
+            }
+
+            article {
+                break-inside: avoid
+            }
+        }
+
+        body {
+            font-family: "IBM Plex Sans Arabic",Tahoma,sans-serif;
+            color-scheme: dark
+        }
+
+        main {
+            max-width: 1360px
+        }
+
+        nav b {
             display: flex;
-            gap: 15px;
-            justify-content: space-between;
-            align-items: flex-start;
-            padding: 20px 27px;
-            border-bottom: 1px solid #ececf3;
-            transition: background .2s;
-        }
-
-            .request-row:last-child {
-                border-bottom: 0;
-            }
-
-            .request-row:hover {
-                background: #faf9ff;
-            }
-
-        .request-body {
-            display: flex;
-            align-items: flex-start;
-            gap: 13px;
-            flex: 1;
-            min-width: 0;
-        }
-
-        .request-bullet {
-            display: grid;
-            place-items: center;
-            flex-shrink: 0;
-            width: 36px;
-            height: 36px;
-            border-radius: 10px;
-            background: var(--purple-light);
-            position: relative;
-        }
-
-            .request-bullet::before {
-                content: "";
-                position: absolute;
-                width: 14px;
-                height: 18px;
-                border: 1.8px solid var(--purple);
-                border-radius: 3px;
-            }
-
-            .request-bullet::after {
-                content: "";
-                position: absolute;
-                width: 7px;
-                height: 2px;
-                background: var(--purple);
-                box-shadow: 0 4px 0 var(--purple);
-                top: 15px;
-            }
-
-        .request-text {
-            color: var(--ink);
-            font-size: 15px;
-            line-height: 1.9;
-            overflow-wrap: anywhere;
-            min-width: 0;
-            padding-top: 4px;
-            white-space: pre-wrap;
-        }
-
-        .request-status {
-            flex-shrink: 0;
-            display: inline-flex;
             align-items: center;
-            gap: 6px;
-            padding: 4px 10px;
-            border-radius: 7px;
-            background: var(--amber-light);
-            color: var(--amber);
-            font-size: 12px;
-            font-weight: 700;
+            gap: 10px
         }
 
-            .request-status::before {
-                content: "";
-                width: 7px;
-                height: 7px;
-                border-radius: 50%;
-                background: #dc8c2c;
+        .logo {
+            display: inline-block;
+            width: 25px;
+            height: 28px;
+            background: var(--accent);
+            clip-path: polygon(0 50%,22% 50%,22% 100%,39% 100%,39% 0,61% 0,61% 100%,78% 100%,78% 28%,100% 28%,100% 100%,0 100%)
+        }
+
+        nav a {
+            font-size: 14px;
+            font-weight: 600
+        }
+
+        nav form {
+            margin: 0
+        }
+
+        nav button, .ghost {
+            background: transparent;
+            border: 1px solid #7196d4;
+            color: #e2edff
+        }
+
+        header small {
+            font-size: 16px;
+            color: #fff
+        }
+
+        header h1 {
+            font-size: clamp(26px,3vw,36px)
+        }
+
+        .tiles article:nth-child(2) {
+            --accent: #ffbc6a
+        }
+
+        .tiles article:nth-child(3) {
+            --accent: #86cbff
+        }
+
+        .tiles article:last-child {
+            --accent: #ffa3a8
+        }
+
+        .tiles article:after {
+            background: repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 9px)
+        }
+
+        .tiles strong {
+            font-variant-numeric: tabular-nums
+        }
+
+        .ring strong {
+            font-size: 27px
+        }
+
+        .risk {
+            height: 8px;
+            border-radius: 8px;
+            background: #294c88;
+            margin: 12px 0;
+            overflow: hidden
+        }
+
+            .risk i {
+                height: 100%;
+                display: block;
+                background: #ff969b;
+                transform-origin: right;
+                animation: grow .85s ease-out
             }
 
-        .empty {
-            padding: 48px 20px;
-            color: var(--muted);
-            text-align: center;
+        @@keyframes grow {
+            from {
+                transform: scaleX(0)
+            }
         }
 
-        .empty-icon {
-            position: relative;
+        .line, .row, .actions, .titlebar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: space-between
+        }
+
+        .line {
+            padding: 14px 0;
+            border-bottom: 1px solid var(--edge)
+        }
+
+            .line > div, .row > div, .titlebar > div {
+                min-width: 0;
+                overflow-wrap: anywhere
+            }
+
+            .line button, .row button, .actions button, nav button {
+                font-size: 14px;
+                padding: 7px 14px
+            }
+
+            .line small, .row small {
+                display: block
+            }
+
+            .line button {
+                margin-inline-start: auto
+            }
+
+        .scroll {
+            max-height: 395px;
+            overflow-y: auto;
+            padding-inline-end: 8px;
+            scrollbar-color: #4165a2 transparent
+        }
+
+        .tag {
+            background: #1e407f;
+            border-radius: 30px;
+            padding: 3px 12px;
+            font-size: 13px;
+            color: #dfedff
+        }
+
+        .pause {
+            background: #542e43;
+            color: #ffcbce
+        }
+
+        .titlebar h2, .line h2 {
+            margin: 0
+        }
+
+        .row {
+            padding: 15px 0;
             display: grid;
-            place-items: center;
-            margin: 0 auto 14px;
-            width: 54px;
-            height: 54px;
-            border-radius: 15px;
-            color: var(--purple);
-            background: var(--purple-light);
-            font-size: 25px;
-            font-weight: 700;
+            grid-template-columns: 1.35fr 1fr 100px auto;
+            border-bottom: 1px solid var(--edge)
         }
 
-        .empty strong {
-            display: block;
-            color: var(--ink);
-            font-size: 16px;
-            font-weight: 700;
-            margin-bottom: 6px;
+            .row:hover {
+                background: #163872
+            }
+
+            .row .actions {
+                justify-content: flex-start;
+                gap: 8px
+            }
+
+            .row .tag {
+                width: fit-content
+            }
+
+        .tools {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin: 16px 0
         }
+
+            .tools input {
+                flex: 2 1 220px
+            }
+
+            .tools select {
+                flex: 1 1 160px
+            }
 
         [hidden] {
-            display: none !important;
+            display: none !important
         }
 
-        .footer {
-            padding-top: 25px;
-            color: var(--muted);
-            font-size: 12px;
-            text-align: center;
+        dialog {
+            background: var(--card);
+            color: #fff;
+            border: 1px solid #4274bc;
+            border-radius: 21px;
+            padding: 25px;
+            width: min(680px,94vw);
+            max-height: 90dvh;
+            overflow: auto;
+            box-shadow: 0 24px 80px #02091999
         }
 
-        @@media(max-width:1000px) {
-            .workspace {
-                grid-template-columns: 215px minmax(0,1fr);
+            dialog[open] {
+                animation: arrive .2s
             }
 
-            .content {
-                padding: 25px;
+            dialog::backdrop {
+                background: #030d24ba;
+                backdrop-filter: blur(5px)
             }
 
-            .page-header {
-                padding: 24px;
+            dialog form {
+                margin-top: 14px
             }
 
-            .metrics {
-                gap: 12px;
+            dialog h2 {
+                margin: 0
             }
 
-            .metric {
-                padding: 20px;
+            dialog p {
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+                margin: 12px 0
+            }
+
+            dialog .actions, form .wide {
+                flex-basis: 100%
+            }
+
+            dialog .actions {
+                border-top: 1px solid #365996;
+                padding-top: 16px
+            }
+
+        textarea {
+            width: 100%;
+            display: block;
+            color: white;
+            background: var(--bg);
+            border-radius: 12px;
+            border: 1px solid var(--edge);
+            font: inherit;
+            padding: 12px;
+            resize: vertical
+        }
+
+        input, select, textarea {
+            color: #fff
+        }
+
+        label {
+            display: block;
+            font-size: 15px
+        }
+
+        .close {
+            padding: 4px 12px;
+            font-size: 20px
+        }
+
+        footer {
+            padding: 28px 0;
+            color: var(--muted)
+        }
+
+        .shortcuts button, .shortcuts a {
+            background: var(--card);
+            color: var(--accent);
+            padding: 16px;
+            text-align: right;
+            font-size: 15px;
+            border-radius: 16px;
+            border: 1px solid var(--edge)
+        }
+
+            .shortcuts button:after {
+                content: '←';
+                float: left
+            }
+
+            .shortcuts button:hover {
+                border-color: var(--accent)
+            }
+
+        [role=status] {
+            border-color: #89c5ff;
+            color: white
+        }
+
+        @@media(max-width:850px) {
+            .row {
+                grid-template-columns: 1fr 1fr
+            }
+
+                .row .actions {
+                    grid-column: 1/-1
+                }
+
+                .row .tag {
+                    grid-area: 1/2;
+                    justify-self: end
+                }
+
+                .row > div:nth-child(2) {
+                    grid-column: 1/-1
+                }
+
+            nav b {
+                width: auto
             }
         }
 
-        @@media(max-width:760px) {
-            .workspace {
-                grid-template-columns: 1fr;
+        @@media(max-width:520px) {
+            .tiles small {
+                font-size: 13px
             }
 
-            .sidebar {
-                position: relative;
-                min-height: auto;
-                padding: 17px 20px;
-                gap: 16px;
+            .row {
+                gap: 6px
             }
 
-            .brand {
-                padding: 0 0 14px;
+            #teamRequests .line .tag {
+                display: none
             }
 
-            .manager-profile {
-                margin-top: 15px;
+            .shortcuts button, .shortcuts a {
+                font-size: 13px;
+                padding: 12px
             }
 
-            .navigation {
-                flex-direction: row;
-                flex-wrap: wrap;
-                margin-top: 17px;
+                .shortcuts button:after {
+                    display: none
+                }
+
+            header {
+                padding: 20px
             }
 
-            .back-link {
-                width: 100%;
-            }
-
-            .content {
-                padding: 22px 16px 35px;
-            }
-
-            .page-header {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 15px;
-            }
-
-            .requests-header {
-                padding: 19px;
-            }
-
-            .request-row {
-                padding: 17px 19px;
-            }
-        }
-
-        @@media(max-width:440px) {
-            .metrics {
-                grid-template-columns: 1fr;
-            }
-
-            .metric {
-                padding: 19px;
-            }
-
-            .page-header {
-                padding: 19px;
-            }
-
-            .request-row {
-                flex-direction: column;
-                gap: 8px;
-            }
-
-            .request-status {
-                align-self: flex-start;
-                margin-inline-start: 49px;
-            }
-
-            .search, .search input {
-                min-width: 0;
-                width: 100%;
+            dialog {
+                padding: 17px
             }
         }
 
         @@media(prefers-reduced-motion:reduce) {
-            *, *::before, *::after {
-                scroll-behavior: auto !important;
-                transition: none !important;
-                animation: none !important;
+            header:before, .risk i, dialog[open] {
+                animation: none
+            }
+        }
+
+        body.navy {
+            --bg: #091322;
+            --card: #122238;
+            --edge: #293f5b;
+            --accent: #ffd38c;
+            --banner: #203b5e;
+            --muted: #c1d1e5;
+            --tag: #21344e
+        }
+
+        nav a[aria-current], nav a:hover, .titlebar a, header small {
+            color: var(--accent)
+        }
+
+        nav a[aria-current] {
+            box-shadow: 0 2px var(--accent)
+        }
+
+        header {
+            background: radial-gradient(ellipse at 25% 10%,#ffffff0f,transparent 45%),linear-gradient(112deg,#284768,#10213b 88%)
+        }
+
+            header:before {
+                opacity: .16
+            }
+
+        .ghost, nav button {
+            border-color: #526880
+        }
+
+        .tag {
+            color: #ffe0aa;
+            background: #413729
+        }
+
+        .low {
+            background: #203d5b;
+            color: #aad9ff
+        }
+
+        .high {
+            color: #ffc1c1;
+            background: #532c3b
+        }
+
+        .row:hover {
+            background: #182e47
+        }
+
+        .row {
+            grid-template-columns: 1.4fr 1fr 1fr auto
+        }
+
+        .scroll {
+            scrollbar-color: #526880 transparent
+        }
+
+        .ring {
+            width: 160px
+        }
+
+            .ring.empty {
+                background: var(--edge)
+            }
+
+        .legend {
+            display: grid;
+            gap: 8px
+        }
+
+            .legend div {
+                display: flex;
+                gap: 9px;
+                align-items: center;
+                color: var(--muted)
+            }
+
+                .legend div:before {
+                    content: "";
+                    width: 9px;
+                    height: 9px;
+                    background: var(--accent);
+                    border-radius: 50%
+                }
+
+                .legend div:nth-child(2):before {
+                    background: #78c2ff
+                }
+
+                .legend div:last-child:before {
+                    background: #ff9b9b
+                }
+
+            .legend b {
+                margin-inline-start: auto;
+                color: white
+            }
+
+        .line > div {
+            flex: 1 1 160px
+        }
+
+        .line .tag {
+            display: inline-block
+        }
+
+        #managerRequestSearch {
+            margin: 16px 0 4px
+        }
+
+        #history small {
+            overflow-wrap: anywhere
+        }
+
+        #teamRequests .scroll {
+            max-height: 260px
+        }
+
+        #review a {
+            color: var(--accent)
+        }
+
+        .dialog-note {
+            white-space: pre-wrap
+        }
+
+        .row, .line {
+            break-inside: avoid
+        }
+
+        #reportDate {
+            display: none
+        }
+
+        @@media(max-width:850px) {
+            .row {
+                grid-template-columns: 1fr 1fr
+            }
+
+                .row > div:nth-child(2) {
+                    grid-column: 2;
+                    grid-row: 1
+                }
+
+                .row .tag {
+                    grid-area: auto;
+                    justify-self: start
+                }
+
+                .row .actions {
+                    grid-column: auto
+                }
+        }
+
+        @@media(max-width:510px) {
+            .row .actions {
+                grid-column: 1/-1
+            }
+
+            #teamRequests .line .tag {
+                display: none
+            }
+
+            .row > div:nth-child(2) {
+                text-align: left
+            }
+        }
+
+        @@media print {
+            body {
+                font-size: 12px;
+                color-scheme: light
+            }
+
+            #reportDate {
+                display: block
+            }
+
+            .tools, .actions, .ring, dialog, footer, #inbox, .titlebar a, .tiles article:after, #managerRequestSearch, [role=status], #managerSearchEmpty, #staffEmpty {
+                display: none !important
+            }
+
+            .scroll, #teamRequests .scroll {
+                overflow: visible;
+                max-height: none
+            }
+
+            .row[hidden], .line[hidden] {
+                display: grid !important
+            }
+
+            article {
+                break-inside: auto;
+                padding: 10px
+            }
+
+            .tiles {
+                grid-template-columns: repeat(4,1fr)
+            }
+
+            .split {
+                grid-template-columns: 1fr
+            }
+
+            .row {
+                grid-template-columns: 2fr 1fr 1fr
+            }
+
+            .line {
+                padding: 6px 0
+            }
+
+            .row .tag {
+                grid-area: auto
+            }
+
+            #history .dialog-note {
+                display: none
             }
         }
     </style>
 </head>
-<body>
-    <div class="workspace">
-        <aside class="sidebar" aria-label="قائمة المدير">
+<body class="navy">
+    <main>
+        <nav aria-label="تنقل المدير">
+            <b dir="ltr">SmartHR <i class="logo" aria-hidden="true"></i></b>
+            <a href="#overview">نظرة عامة</a>
+            <a href="#teamRequests">طلبات الفريق (@pendingCount)</a>
+            <a href="#staff">أعضاء الفريق</a>
+            <a href="#history">سجل القرارات</a>
+            <a href="#inbox">الوارد (@(board?.Inbox.Length ?? 0))</a>
+            <form method="post" action="@Url.Action("Logout","Dashboard")">
+                @Html.AntiForgeryToken()
+                <button type="submit">تسجيل الخروج</button>
+            </form>
+        </nav>
+        <header id="overview">
             <div>
-                <div class="brand">
-                    <span class="brand-mark" aria-hidden="true">S</span>
-                    <span><span class="brand-title">SmartHR</span><span class="brand-caption">ENTERPRISE</span></span>
-                </div>
-                <div class="manager-profile">
-                    <span class="profile-mark" aria-hidden="true">م</span>
-                    <div><strong>@Model.ManagerName</strong><p>المدير المباشر</p></div>
-                </div>
-                <nav class="navigation" aria-label="التنقل داخل لوحة المدير">
-                    <a class="nav-link active" href="#overview"><span>نظرة عامة</span><span aria-hidden="true">◉</span></a>
-                    <a class="nav-link" href="#teamRequests"><span>طلبات الفريق قيد المراجعة</span><span>@pendingCount</span></a>
-                </nav>
+                <small>@Model.ManagerName</small>
+                <h1>لوحة المدير المباشر</h1>
+                <span>متابعة أداء الفريق والمراجعة الأولية للطلبات</span>
+                <p id="reportDate">تقرير الفريق · @DateTime.Today.ToString("yyyy/MM/dd")</p>
             </div>
-            <a href="/MultiRole/PublicVisitor" class="back-link"><span>العودة للرئيسية العامة</span><span aria-hidden="true">→</span></a>
-        </aside>
-
-        <main class="content" id="overview">
-            <header class="page-header">
-                <div>
-                    <p class="heading-label">مساحة عمل المدير المباشر</p>
-                    <h1>إدارة الفريق: @Model.ManagerName</h1>
-                    <p>تابع حجم فريقك واطّلع على الطلبات الوظيفية التي تنتظر المراجعة.</p>
-                </div>
-                <a class="header-link" href="#teamRequests">عرض طلبات الفريق ←</a>
-            </header>
-
-            <dl class="metrics" aria-label="مؤشرات الفريق">
-                <div class="metric">
-                    <div><dt>حجم الفريق النشط</dt><dd>@Model.TeamSize</dd></div>
-                    <span class="metric-icon team-icon" aria-hidden="true"></span>
-                </div>
-                <div class="metric pending">
-                    <div><dt>الطلبات الوظيفية قيد المراجعة</dt><dd>@pendingCount</dd></div>
-                    <span class="metric-icon clock-icon" aria-hidden="true"></span>
-                </div>
-            </dl>
-
-            <section class="requests" id="teamRequests" aria-labelledby="requestsTitle">
-                <div class="requests-header">
-                    <div>
-                        <h2 id="requestsTitle">طلبات الفريق الوظيفية المعلّقة</h2>
-                        <p>عدد الطلبات المسجلة بانتظار المراجعة: @pendingCount</p>
-                    </div>
-                    @if (pendingCount > 0)
+            <button type="button" id="printReport">طباعة تقرير الفريق ↓</button>
+        </header>
+        @if (!string.IsNullOrWhiteSpace(result))
+        {
+            <p role="status">@result</p>
+        }
+        @if (!canWrite)
+        {
+            <p role="status">وضع العرض فقط. إجراءات الفريق متاحة لحساب المدير المباشر.</p>
+        }
+        <section class="tiles" aria-label="مؤشرات الفريق">
+            <article><small>أعضاء الفريق النشطون</small><strong>@Model.TeamSize</strong></article>
+            <article><small>بانتظار المراجعة الأولية</small><strong>@pendingCount</strong></article>
+            <article><small>أيام غياب الفريق هذا الشهر</small><strong>@(staff.Count == 0 ? "—" : staff.Sum(x => x.Absent).ToString())</strong></article>
+            <article><small>خطر مغادرة مرتفع</small><strong>@(measured == 0 ? "—" : high.ToString())</strong></article>
+        </section>
+        <div class="split">
+            <article id="teamRequests">
+                <div class="titlebar">
+                    <h2>طلبات بانتظار المراجعة الأولية</h2>
+                    @if (canWrite)
                     {
-                        <div class="search">
-                            <label for="managerRequestSearch">البحث داخل الطلبات</label>
-                            <input id="managerRequestSearch" type="search" placeholder="ابحث في نص الطلب..." autocomplete="off" />
+                        <a href="@Url.Action("Index", "Dashboard")#managerRequestsCard">التفاصيل والموافقة الجماعية ←</a>
+                    }
+                </div>
+                <input type="search" id="managerRequestSearch" placeholder="بحث برقم الطلب أو اسم الموظف أو نوع الطلب" aria-label="البحث داخل الطلبات" />
+                <div class="scroll" id="managerRequestsList">
+                    @foreach (var request in queue)
+                    {
+                        <div class="line" data-search="@request.Id @request.Name @request.Title @request.Details">
+                            <div><b>@request.Name</b><small>#@request.Id · @request.Title</small></div>
+                            <span class="tag">قيد المراجعة</span>
+                            <button type="button" data-review="@request.Id" data-title="@request.Title" data-person="@request.Name" data-details="@request.Details">مراجعة</button>
+                        </div>
+                    }
+                    @if (board == null && Model.PendingTeamRequests != null)
+                    {
+                        foreach (var text in Model.PendingTeamRequests)
+                        {
+                            <div class="line" data-search="@text">@text</div>
+                        }
+                    }
+                    @if (pendingCount == 0)
+                    {
+                        <p>لا توجد طلبات تحتاج قرارك حاليًا.</p>
+                    }
+                </div>
+                <p id="managerSearchEmpty" hidden>لا توجد طلبات مطابقة للبحث.</p>
+            </article>
+            <article>
+                <h2>حالة طلبات الفريق</h2>
+                <div class="ring @(count == 0 ? "empty" : "")" style="--ok:@(first)deg;--next:@(next)deg" aria-hidden="true"><strong>@count</strong></div>
+                <div class="legend">
+                    <div>موافقات أولية <b>@approved</b></div>
+                    <div>بانتظار المدير <b>@pendingCount</b></div>
+                    <div>مرفوضة أو ملغاة <b>@rejected</b></div>
+                </div>
+            </article>
+        </div>
+        <section class="shortcuts" aria-label="إجراءات سريعة">
+            @if (canWrite && staff.Count > 0)
+            {
+                <button type="button" data-kind="تقييم">تقييم الأداء</button>
+                <button type="button" data-kind="تنبيه">إرسال تنبيه</button>
+            }
+            <a href="#staff" id="absenceLink">متابعة الغياب</a>
+            <a href="#history">سجل القرارات</a>
+        </section>
+        <article id="staff">
+            <div class="titlebar"><h2>أعضاء فريقي</h2><small id="staffCount" aria-live="polite">@staff.Count موظف</small></div>
+            <div class="tools">
+                <input type="search" id="find" placeholder="ابحث بالاسم أو الرقم الوظيفي أو القسم" aria-label="بحث في الفريق" />
+                <select id="risk" aria-label="خطر المغادرة">
+                    <option value="">كل مستويات الخطر</option>
+                    <option>مرتفع</option>
+                    <option>متوسط</option>
+                    <option>منخفض</option>
+                    <option>غير متاح</option>
+                </select>
+                <select id="absence" aria-label="غياب الشهر الحالي">
+                    <option value="">جميع سجلات الغياب</option>
+                    <option value="yes">لديه غياب هذا الشهر</option>
+                    <option value="no">لا يوجد غياب مسجّل</option>
+                </select>
+            </div>
+            <div class="scroll">
+                @foreach (var member in staff)
+                {
+                    var level = Risk(member.Risk);
+                    <div class="row" data-id="@member.Id" data-risk="@level" data-absence="@(member.Absent > 0 ? "yes" : "no")"
+                         data-member="@member.Name @member.Code @member.Title @member.Department">
+                        <div><b>@member.Name</b><small>@member.Code · @member.Title</small></div>
+                        <div>@member.Department<small>أيام الغياب هذا الشهر · @member.Absent</small></div>
+                        <span class="tag @(level == "مرتفع" ? "high" : "low")">خطر المغادرة · @level</span>
+                        @if (canWrite)
+                        {
+                            <div class="actions">
+                                <button type="button" data-kind="تقييم">تقييم</button>
+                                <button type="button" class="ghost" data-kind="تنبيه">تنبيه</button>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            <p id="staffEmpty" hidden>لا يوجد موظفون مطابقون.</p>
+            <small>تظهر أيام الغياب المسجّلة فقط. «غير متاح» يعني عدم توفر مستوى خطر معروف.</small>
+        </article>
+        <article id="history">
+            <div class="titlebar"><h2>سجل القرارات</h2><small>مرتّب حسب تاريخ تقديم الطلب</small></div>
+            @if (history.Count == 0)
+            {
+                <p>لا توجد قرارات سابقة.</p>
+            }
+            <div class="scroll">
+                @foreach (var item in history)
+                {
+                    var state = item.Manager == "Rejected" ? (item.Note == "ألغى الموظف الطلب" ? "ألغاه الموظف" : "رفض أولي")
+                    : item.Hr == "Rejected" ? "رفض نهائي" : item.Hr == "Approved" ? "اعتماد نهائي" : "بانتظار الموارد البشرية";
+                    <div class="line">
+                        <div>
+                            <b>@item.Name</b><small>#@item.Id · @item.Title</small>
+                            @if (!string.IsNullOrWhiteSpace(item.Note))
+                            {
+                                <small class="dialog-note">@item.Note</small>
+                            }
+                        </div>
+                        <span class="tag @(state.StartsWith("رفض") ? "high" : "")">@state</span>
+                    </div>
+                }
+            </div>
+        </article>
+        <article id="inbox">
+            <h2>صندوق الوارد</h2>
+            @if (board == null || board.Inbox.Length == 0)
+            {
+                <p>لا توجد رسائل واردة.</p>
+            }
+            else
+            {
+                <div class="scroll">
+                    @foreach (var note in board.Inbox)
+                    {
+                        <div class="line">
+                            <div><b>@note.Kind · @note.From</b><p>@note.Body</p></div>
+                            <small dir="ltr">@note.At.ToString("yyyy-MM-dd HH:mm") UTC</small>
                         </div>
                     }
                 </div>
-
-                @if (pendingCount > 0)
-                {
-                    <ul class="request-list" id="managerRequestsList">
-                        @foreach (var req in Model.PendingTeamRequests!)
+            }
+        </article>
+        <footer class="titlebar"><b>SmartHR Enterprise</b><a href="@Url.Action("PublicVisitor", "MultiRole")">العودة للرئيسية العامة ←</a></footer>
+    </main>
+    <dialog id="review" aria-labelledby="reviewTitle">
+        <div class="titlebar"><h2 id="reviewTitle">مراجعة الطلب</h2><button type="button" class="close ghost" aria-label="إغلاق" data-close>×</button></div>
+        <p id="requestBody"></p>
+        <p>الموافقة أولية، ويعود قرار الاعتماد النهائي للموارد البشرية.</p>
+        @if (canWrite)
+        {
+            <a id="detailsLink" href="@Url.Action("Index", "Dashboard")#managerRequestsCard">عرض التواريخ والمبالغ والمرفقات من لوحة الطلبات ←</a>
+        }
+        @if (canWrite)
+        {
+            <form action="@Url.Action("Decide","MultiRole")" method="post" id="decisionForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" />
+                <input type="hidden" name="hr" value="false" />
+                <label class="wide">
+                    ملاحظة القرار (مطلوبة للرفض)
+                    <textarea name="note" rows="3" maxlength="500"></textarea>
+                </label>
+                <div class="actions">
+                    <button type="submit" name="choice" value="Approved">موافقة وإحالة للموارد البشرية</button>
+                    <button type="submit" name="choice" value="Rejected" class="danger">رفض الطلب</button>
+                </div>
+            </form>
+        }
+    </dialog>
+    @if (canWrite && staff.Count > 0)
+    {
+        <dialog id="message" aria-labelledby="messageTitle">
+            <div class="titlebar">
+                <h2 id="messageTitle">التواصل مع الفريق</h2>
+                <button type="button" class="ghost close" aria-label="إغلاق" data-close>×</button>
+            </div>
+            <form action="@Url.Action("Send","MultiRole")" method="post" id="messageForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="hr" value="false" />
+                <input type="hidden" name="kind" />
+                <label class="wide">
+                    الموظف
+                    <select name="id" required>
+                        <option value="">اختر موظفًا من فريقك</option>
+                        @foreach (var employee in staff)
                         {
-                            <li class="request-row">
-                                <div class="request-body">
-                                    <span class="request-bullet" aria-hidden="true"></span>
-                                    <span class="request-text">@req</span>
-                                </div>
-                                <span class="request-status">قيد المراجعة</span>
-                            </li>
+                            <option value="@employee.Id">@employee.Name · @employee.Code</option>
                         }
-                    </ul>
-                    <div class="empty" id="managerSearchEmpty" role="status" hidden>
-                        <strong>لا توجد نتائج مطابقة</strong>
-                        جرّب البحث باستخدام كلمات أخرى.
-                    </div>
-                }
-                else
-                {
-                    <div class="empty">
-                        <span class="empty-icon" aria-hidden="true">✓</span>
-                        <strong>لا توجد طلبات معلّقة حالياً</strong>
-                        لا توجد طلبات جديدة تتطلب قرارك في الوقت الحالي.
-                    </div>
-                }
-            </section>
-            <footer class="footer">SmartHR Enterprise — مساحة عمل المدير المباشر</footer>
-        </main>
-    </div>
+                    </select>
+                </label>
+                <label class="wide" id="scoreLabel">
+                    تقييم الأداء من ٥
+                    <select name="score" disabled>
+                        <option value="">اختر الدرجة</option>
+                        @for (int i = 1; i <= 5; i++)
+                        {
+                            <option value="@i">@i / 5</option>
+                        }
+                    </select>
+                </label>
+                <label class="wide">
+                    <span id="messageLabel">الرسالة</span>
+                    <textarea name="body" required maxlength="500" rows="4"></textarea>
+                </label>
+                <small class="wide">يصل المحتوى إلى صندوق الموظف المحدد.</small>
+                <button type="submit" id="send">إرسال</button>
+            </form>
+        </dialog>
+    }
     <script>
         (() => {
-            const searchInput = document.getElementById('managerRequestSearch');
-            const emptyState = document.getElementById('managerSearchEmpty');
-            if (searchInput && emptyState) {
-                const rows = [...document.querySelectorAll('#managerRequestsList .request-row')];
-                searchInput.addEventListener('input', () => {
-                    const query = searchInput.value.trim().toLocaleLowerCase();
-                    let matches = 0;
-                    for (const row of rows) {
-                        const text = row.querySelector('.request-text')?.textContent || '';
-                        const visible = text.toLocaleLowerCase().includes(query);
-                        row.hidden = !visible;
-                        if (visible) matches++;
-                    }
-                    emptyState.hidden = matches > 0;
-                });
+            'use strict';
+            const get = id => document.getElementById(id);
+            const field = (form,key) => form.elements.namedItem(key);
+            const rows = [...document.querySelectorAll('[data-member]')];
+            const requests = [...document.querySelectorAll('#managerRequestsList [data-search]')];
+            function filterTeam() {
+                const search = get('find').value.trim().toLowerCase();
+                const risk = get('risk').value;
+                const absence = get('absence').value;
+                let count = 0;
+                for(const row of rows){
+                    const d = row.dataset;
+                    row.hidden = !d.member.toLowerCase().includes(search) ||
+                        (risk !== '' && d.risk !== risk) || (absence !== '' && d.absence !== absence);
+                    if (!row.hidden) count++;
+                }
+                get('staffCount').textContent = count + ' موظف';
+                get('staffEmpty').hidden = count > 0;
             }
-            const navLinks = document.querySelectorAll('.navigation .nav-link');
-            navLinks.forEach(link => link.addEventListener('click', () => {
-                navLinks.forEach(item => item.classList.toggle('active', item === link));
-            }));
+            get('managerRequestSearch').addEventListener('input', e => {
+                const term = e.target.value.trim().toLowerCase();
+                for (const row of requests) row.hidden = !row.dataset.search.toLowerCase().includes(term);
+                get('managerSearchEmpty').hidden = !requests.length || requests.some(r => !r.hidden);
+            });
+            get('find').addEventListener('input', filterTeam);
+            for (const key of ['risk','absence']) get(key).addEventListener('change',filterTeam);
+            get('absenceLink').addEventListener('click', () => {
+                get('find').value = get('risk').value = '';
+                get('absence').value = 'yes';
+                filterTeam();
+            });
+            filterTeam();
+            get('printReport').addEventListener('click', () => window.print());
+            function active() {
+                for (const a of document.querySelectorAll('nav a')) {
+                    if(a.hash === (location.hash || '#overview')) a.setAttribute('aria-current','location');
+                    else a.removeAttribute('aria-current');
+                }
+            }
+            window.addEventListener('hashchange',active);
+            active();
+            document.addEventListener('click', e => {
+                const button = e.target.closest('button');
+                if(!button) return;
+                if(button.hasAttribute('data-close')) button.closest('dialog').close();
+                if(button.dataset.review) {
+                    const r = button.dataset;
+                    get('reviewTitle').textContent = '#' + r.review + ' · ' + r.person + ' · ' + r.title;
+                    get('requestBody').textContent = r.details || 'لا يوجد وصف إضافي.';
+                    const form = get('decisionForm');
+                    if(form){
+                        form.reset();
+                        field(form,'id').value = r.review;
+                        get('detailsLink').hash = 'req-card-' + r.review;
+                    }
+                    get('review').showModal();
+                }
+                if(button.dataset.kind) {
+                    const form = get('messageForm');
+                    form.reset();
+                    const rating = button.dataset.kind === 'تقييم';
+                    field(form,'id').value = button.closest('[data-member]')?.dataset.id || '';
+                    field(form,'kind').value = button.dataset.kind;
+                    field(form,'score').required = rating;
+                    field(form,'score').disabled = get('scoreLabel').hidden = !rating;
+                    get('messageTitle').textContent = rating ? 'تقييم أداء موظف' : 'تنبيه لموظف';
+                    get('messageLabel').textContent = rating ? 'ملاحظات على الأداء' : 'نص التنبيه';
+                    get('send').textContent = rating ? 'إرسال التقييم' : 'إرسال التنبيه';
+                    get('message').showModal();
+                }
+            });
+            for (const form of document.querySelectorAll('dialog form')) {
+                form.addEventListener('submit', e => {
+                    const button = e.submitter;
+                    if (!button || form.dataset.busy) {e.preventDefault();return;}
+                    const text = field(form,form === get('messageForm') ? 'body' : 'note');
+                    if ((button.value === 'Rejected' || text.required) && !text.value.trim()) {
+                        e.preventDefault();
+                        alert(text.required ? 'اكتب الرسالة أولاً.' : 'سبب الرفض مطلوب.');
+                        text.focus();return;
+                    }
+                    const label = form === get('messageForm') ? field(form,'id').selectedOptions[0].textContent : get('reviewTitle').textContent;
+                    if(!confirm(button.textContent.trim() + ' · ' + label + '؟')) {e.preventDefault();return;}
+                    form.dataset.busy = 'true';
+                });
+                form.closest('dialog').addEventListener('close',()=>{form.reset();delete form.dataset.busy;});
+            }
+            window.addEventListener('pageshow',()=>document.querySelectorAll('form[data-busy]').forEach(f=>delete f.dataset.busy));
         })();
     </script>
 </body>

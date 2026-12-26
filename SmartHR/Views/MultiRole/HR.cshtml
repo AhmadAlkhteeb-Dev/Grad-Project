@@ -1,783 +1,1147 @@
 ﻿@model SmartHR_Platform.Models.HrDashboardViewModel
+@using System.Linq
+@using System.Globalization
+@using SmartHR.Controllers
 @{
     Layout = null;
-    var stabilityWidth = Math.Clamp((double)Model.CompanyStabilityIndex, 0, 100)
-        .ToString(System.Globalization.CultureInfo.InvariantCulture);
-    var canCalculateRiskShare = Model.TotalEmployees > 0 &&
-        Model.CriticalAtRisk >= 0 && Model.CriticalAtRisk <= Model.TotalEmployees;
-    var riskShare = canCalculateRiskShare
-        ? (100.0 * (double)Model.CriticalAtRisk / (double)Model.TotalEmployees)
-        : 0.0;
-    var riskWidth = riskShare.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var board = ViewBag.Work as SmartHR.Controllers.Board;
+    bool canWrite = board?.HR == true && ViewBag.ReadOnly is false;
+    bool predictions = ViewBag.HasPredictions is true;
+    var pending = board?.Requests.Where(r => r.Manager == "Approved" && r.Hr == "Pending").ToList()
+        ?? new System.Collections.Generic.List<SmartHR.Controllers.Decision>();
+    var activeStaff = board?.Staff.Where(e => e.Status == "Active").ToList()
+        ?? new System.Collections.Generic.List<SmartHR.Controllers.Person>();
+    var stability = Math.Clamp((double)Model.CompanyStabilityIndex, 0, 100);
+    var stabilityWidth = (predictions ? stability : 0).ToString(CultureInfo.InvariantCulture);
+    bool riskReady = predictions && Model.TotalEmployees > 0 && Model.CriticalAtRisk >= 0
+        && Model.CriticalAtRisk <= Model.TotalEmployees;
+    var share = riskReady ? 100.0 * Model.CriticalAtRisk / Model.TotalEmployees : 0;
+    var result = TempData["WorkResult"] as string;
 }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#112748" />
-    <title>لوحة الموارد البشرية - SmartHR</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#071636" />
+    <title>إدارة الموارد البشرية | SmartHR</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" />
     <style>
-        :root {
-            --navy: #102747;
-            --navy-dark: #0e1d38;
-            --blue: #2a60d5;
-            --blue-dark: #1745ad;
-            --blue-soft: #eaf2ff;
-            --ink: #1a2b46;
-            --muted: #61728c;
-            --line: #dee6f2;
-            --bg: #f3f6fb;
-            --white: #fff;
-            --risk: #b3314c;
-            --risk-soft: #fff0f3;
-            --shadow: 0 10px 30px rgba(23,46,86,.07);
-        }
-
-        *, *::before, *::after {
-            box-sizing: border-box;
+        * {
+            box-sizing: border-box
         }
 
         html {
             scroll-behavior: smooth;
-            scroll-padding-top: 24px;
+            scroll-padding-top: 20px
         }
 
         body {
+            --bg: #071636;
+            --card: #102b60;
+            --edge: #24457b;
+            --accent: #d6e6ff;
+            --banner: #2058ce;
+            --muted: #c1d2ed;
+            --tag: #1e407f;
             margin: 0;
-            min-height: 100vh;
-            min-height: 100dvh;
-            display: flex;
-            flex-direction: column;
+            color: white;
             background: var(--bg);
-            color: var(--ink);
-            font-family: "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;
-            line-height: 1.8;
+            font: 16px/1.85 "Cairo","Segoe UI",Tahoma,sans-serif
         }
 
-        h1, h2, h3, p {
-            margin: 0;
+            body.navy {
+                --bg: #091322;
+                --card: #122238;
+                --edge: #263d59;
+                --accent: #ffd38c;
+                --banner: #203b5e;
+                --muted: #c1ccdf;
+                --tag: #21334b
+            }
+
+        main {
+            max-width: 1400px;
+            width: 94%;
+            margin: auto;
+            padding-bottom: 48px
         }
+
+        nav, header, form, .legend {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            flex-wrap: wrap
+        }
+
+        nav {
+            border-bottom: 1px solid var(--edge);
+            padding: 17px 0;
+            margin-bottom: 22px
+        }
+
+            nav b {
+                font-size: 24px;
+                color: var(--accent);
+                margin-inline-end: auto
+            }
 
         a {
             color: inherit;
-            text-decoration: none;
+            text-decoration: none
         }
 
-            a:focus-visible {
-                outline: 3px solid #86a9f4;
-                outline-offset: 4px;
-            }
-
-        ::selection {
-            background: var(--blue);
-            color: white;
+        nav a:hover {
+            color: var(--accent)
         }
 
-        .container {
-            width: min(1260px,calc(100% - 64px));
-            margin-inline: auto;
-        }
-        /* Horizontal executive header */
-        .header {
-            background: #fff;
-            border-bottom: 1px solid var(--line);
+        header, article, .shortcuts a, [role=status] {
+            background: var(--card);
+            border: 1px solid var(--edge);
+            border-radius: 19px;
+            padding: 23px;
+            min-width: 0
         }
 
-        .header-inner {
-            min-height: 78px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 20px;
-        }
-
-        .brand {
-            direction: ltr;
-            display: flex;
-            align-items: center;
-            gap: 11px;
-        }
-
-        .brand-mark {
-            width: 43px;
-            height: 43px;
-            display: grid;
-            place-items: center;
-            color: white;
-            background: linear-gradient(135deg,#4d80f2,#194ab5);
-            border-radius: 13px;
-            font-size: 23px;
-            font-weight: 700;
-            box-shadow: 0 7px 16px #2458d824;
-        }
-
-        .brand-name {
-            color: var(--navy);
-            font-size: 21px;
-            font-weight: 700;
-            letter-spacing: -.5px;
-            line-height: 1.2;
-            display: block;
-        }
-
-        .brand-caption {
-            display: block;
-            color: var(--blue);
-            font-size: 9px;
-            font-weight: 600;
-            letter-spacing: 2.2px;
-        }
-
-        .header-role {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 13px;
-            font-weight: 700;
-            color: var(--blue-dark);
-        }
-
-            .header-role::before {
-                content: "";
-                width: 8px;
-                height: 8px;
-                border-radius: 50%;
-                background: var(--blue);
-            }
-
-        .back-link {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            padding: 9px 15px;
-            border-radius: 10px;
-            background: #fff;
-            border: 1px solid #d9e2f1;
-            color: var(--navy);
-            font-size: 13px;
-            font-weight: 600;
-            transition: background .2s,border-color .2s;
-        }
-
-            .back-link:hover {
-                background: #edf3ff;
-                border-color: #a7c0f1;
-            }
-        /* Analytics overview */
-        .main {
-            flex: 1;
-            padding-block: 30px 45px;
-        }
-
-        .overview {
+        header {
             position: relative;
             isolation: isolate;
             overflow: hidden;
-            border-radius: 20px;
-            background: linear-gradient(115deg,#102747,#1c4381);
-            color: white;
-            padding: 31px 35px;
-            margin-bottom: 25px;
-            display: flex;
-            align-items: center;
             justify-content: space-between;
-            gap: 25px;
+            background: linear-gradient(110deg,var(--banner),var(--card));
+            padding: 32px
         }
 
-            .overview::before {
+            header:before {
                 content: "";
                 position: absolute;
-                inset: 0;
-                background-image: linear-gradient(#ffffff05 1px,transparent 1px),linear-gradient(90deg,#ffffff05 1px,transparent 1px);
-                background-size: 31px 31px;
-                z-index: -1;
-                pointer-events: none;
+                inset: -105% 23% -140% 10%;
+                background: repeating-radial-gradient(ellipse at center,transparent 0 6px,var(--accent) 7px,transparent 8px);
+                transform: rotate(-17deg);
+                opacity: .1;
+                animation: drift 11s infinite alternate ease-in-out;
+                z-index: -1
             }
 
-            .overview::after {
-                content: "";
-                position: absolute;
-                left: -95px;
-                top: -145px;
-                width: 290px;
-                height: 290px;
-                border: 1px solid #ffffff23;
-                border-radius: 50%;
-                box-shadow: 0 0 0 33px #ffffff09,0 0 0 65px #ffffff06;
-                z-index: -1;
-                pointer-events: none;
-            }
-
-            .overview h1 {
-                font-size: clamp(24px,3.3vw,37px);
-                line-height: 1.45;
-                font-weight: 700;
-                letter-spacing: -.3px;
-                max-width: 800px;
-            }
-
-            .overview p {
-                color: #d4e4ff;
-                font-size: 14px;
-                margin-top: 9px;
-                line-height: 1.9;
-            }
-
-        .overview-links {
-            position: relative;
-            display: flex;
-            gap: 9px;
-            align-items: center;
-            flex-wrap: wrap;
+        h1, h2, p {
+            margin: 0
         }
 
-            .overview-links a {
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                font-size: 13px;
-                font-weight: 600;
-                color: white;
-                background: #ffffff12;
-                border: 1px solid #ffffff38;
-                border-radius: 9px;
-                padding: 9px 14px;
-                transition: background .2s;
-                white-space: nowrap;
-            }
-
-                .overview-links a:hover {
-                    background: #ffffff26;
-                }
-        /* KPI cards */
-        .metrics {
-            display: grid;
-            grid-template-columns: repeat(2,minmax(0,1fr));
-            gap: 18px;
-            margin-bottom: 22px;
+        h1 {
+            font-size: clamp(24px,3vw,34px)
         }
 
-        .metric {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 16px;
-            background: var(--white);
-            border: 1px solid var(--line);
-            border-radius: 17px;
-            padding: 24px 26px;
-            box-shadow: var(--shadow);
-            transition: border-color .2s,transform .2s,box-shadow .2s;
-        }
-
-            .metric:hover {
-                border-color: #b9cff4;
-                transform: translateY(-2px);
-                box-shadow: 0 14px 33px #172e5611;
-            }
-
-        .metric-risk:hover {
-            border-color: #edbdc9;
-        }
-
-        .metric h2 {
-            color: var(--muted);
-            font-size: 14px;
-            font-weight: 600;
-        }
-
-        .metric strong {
-            color: var(--navy);
-            display: block;
-            font-size: clamp(30px,4vw,43px);
-            font-weight: 700;
-            line-height: 1.2;
-            margin-top: 8px;
-            font-variant-numeric: tabular-nums;
-        }
-
-        .metric-risk strong {
-            color: var(--risk);
-        }
-
-        .metric-icon {
-            width: 58px;
-            height: 58px;
-            flex-shrink: 0;
-            display: grid;
-            place-items: center;
-            background: var(--blue-soft);
-            color: var(--blue-dark);
-            position: relative;
-            border-radius: 16px;
-        }
-
-            .metric-icon::before, .metric-icon::after {
-                content: "";
-                position: absolute;
-            }
-
-        .team::before {
-            width: 13px;
-            height: 13px;
-            border: 2px solid currentColor;
-            border-radius: 50%;
-            top: 11px;
-            right: 15px;
-            box-shadow: 14px 3px 0 -2px var(--blue-soft),14px 3px 0 0 currentColor;
-        }
-
-        .team::after {
-            width: 27px;
-            height: 15px;
-            border: 2px solid currentColor;
-            border-radius: 12px 12px 4px 4px;
-            bottom: 11px;
-        }
-
-        .metric-risk .metric-icon {
-            background: var(--risk-soft);
-            color: var(--risk);
-        }
-
-        .risk-icon::before {
-            width: 27px;
-            height: 27px;
-            border: 2px solid currentColor;
-            border-radius: 50%;
-        }
-
-        .risk-icon::after {
-            content: "!";
+        h2 {
             font-size: 19px;
-            font-weight: 700;
-            line-height: 1;
+            margin-bottom: 14px
         }
-        /* Analytical panels */
-        .analysis-grid {
+
+        small, header span, p, label {
+            color: var(--muted)
+        }
+
+        small {
+            font-size: 15px
+        }
+
+        section, .split {
             display: grid;
-            grid-template-columns: minmax(0,1.08fr) minmax(0,.92fr);
-            gap: 18px;
-            align-items: stretch;
+            gap: 16px;
+            grid-template-columns: repeat(4,1fr)
         }
 
-        .panel {
-            background: #fff;
-            border: 1px solid var(--line);
-            border-radius: 18px;
-            padding: 26px;
-            box-shadow: var(--shadow);
-            min-width: 0;
+        .split {
+            grid-template-columns: 1.9fr 1fr
         }
 
-        .panel-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            gap: 14px;
-            padding-bottom: 17px;
-            border-bottom: 1px solid #ecf0f6;
+        main > *, details form {
+            margin-top: 18px
         }
 
-            .panel-header h2 {
-                color: var(--navy);
-                font-size: 20px;
-                font-weight: 700;
-                line-height: 1.45;
-            }
-
-            .panel-header p {
-                color: var(--muted);
-                font-size: 12px;
-                margin-top: 5px;
-                line-height: 1.8;
-            }
-
-        .stability-layout {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 28px 0 13px;
+        nav {
+            margin-top: 0
         }
 
-        .gauge {
-            position: relative;
-            width: min(205px,64vw);
-            aspect-ratio: 1;
-            display: grid;
-            place-items: center;
-            border-radius: 50%;
-            background: #e5edfb;
-            background: conic-gradient(from 0deg,#285bd5 0%,#285bd5 var(--percentage),#e5edfb var(--percentage),#e5edfb 100%);
-            direction: ltr;
+        strong {
+            display: block;
+            font-size: 32px
         }
 
-            .gauge::before {
+        article, .shortcuts a, button, .cta {
+            transition: transform .22s,box-shadow .22s,border-color .22s
+        }
+
+        .tiles article {
+            animation: arrive .48s both;
+            position: relative
+        }
+
+            .tiles article:after {
                 content: "";
                 position: absolute;
-                inset: 18px;
-                border-radius: 50%;
-                background: white;
-                border: 1px solid #edf2fb;
+                bottom: 24px;
+                left: 24px;
+                width: 38px;
+                height: 33px;
+                background: repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 9px);
+                clip-path: polygon(0 60%,25% 28%,50% 50%,100% 0,100% 100%,0 100%);
+                opacity: .7
             }
 
-        .gauge-content {
-            position: relative;
-            z-index: 1;
-            width: 75%;
-            text-align: center;
+            .tiles article:last-child strong, .legend span:last-child {
+                color: #ff9b9b
+            }
+
+        .legend span:first-child {
+            color: var(--accent)
         }
 
-        .gauge-number {
-            display: block;
-            color: var(--blue-dark);
-            font-size: clamp(31px,4vw,42px);
+        .legend span:nth-child(2) {
+            color: #78c2ff
+        }
+
+        .shortcuts a {
+            color: var(--accent);
             font-weight: 700;
-            line-height: 1.25;
-            white-space: nowrap;
-            font-variant-numeric: tabular-nums;
+            padding: 16px
         }
 
-        .gauge-label {
-            direction: rtl;
-            color: var(--muted);
-            font-size: 12px;
-            margin-top: 5px;
-            display: block;
-        }
-
-        .gauge-scale {
-            display: flex;
-            justify-content: space-between;
-            width: min(205px,100%);
-            margin-top: 14px;
-            color: var(--muted);
-            font-size: 11px;
-            direction: ltr;
-        }
-
-        .balance-panel {
-            display: flex;
-            flex-direction: column;
-        }
-
-        .risk-meter {
-            padding-block: 27px 20px;
-        }
-
-        .risk-heading {
-            display: flex;
-            align-items: end;
-            justify-content: space-between;
-            gap: 15px;
-            flex-wrap: wrap;
-            margin-bottom: 12px;
-        }
-
-            .risk-heading span {
-                color: var(--muted);
-                font-size: 13px;
-                font-weight: 600;
+            .shortcuts a:after {
+                content: "←";
+                float: left
             }
 
-            .risk-heading strong {
-                color: var(--risk);
-                font-size: 29px;
-                font-weight: 700;
-                line-height: 1.3;
-                direction: ltr;
-            }
-
-        .risk-track {
-            height: 13px;
-            border-radius: 20px;
-            overflow: hidden;
-            background: #f1e5e9;
+        button, .cta {
+            background: var(--accent);
+            color: #081a36;
+            font: inherit;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            padding: 8px 19px;
+            border-radius: 10px
         }
 
-            .risk-track span {
-                display: block;
-                height: 100%;
-                background: linear-gradient(90deg,#a72d47,#df6b83);
-                border-radius: 20px;
-            }
-
-        .risk-equiv {
-            color: var(--muted);
-            font-size: 12px;
-            margin-top: 11px;
+        .danger {
+            background: #ffc0bc;
+            color: #641419
         }
 
-        .risk-empty {
-            color: var(--muted);
-            font-size: 14px;
-            padding: 23px 0;
+        button:hover, .cta:hover, .shortcuts a:hover, .tiles article:hover {
+            translate: 0 -3px;
+            box-shadow: 0 12px 24px #010c2244;
+            border-color: var(--accent)
         }
 
-        .cost-box {
-            flex: 1;
-            display: flex;
-            justify-content: space-between;
-            gap: 12px;
-            align-items: center;
-            background: #f4f7fd;
-            border: 1px solid #dfe8f8;
-            border-radius: 13px;
-            padding: 20px;
-        }
-
-            .cost-box h3 {
-                font-size: 15px;
-                color: var(--navy);
-                font-weight: 700;
-                margin-bottom: 6px;
-            }
-
-            .cost-box strong {
-                color: var(--blue-dark);
-                font-size: clamp(22px,3vw,34px);
-                font-weight: 700;
-                display: block;
-                direction: ltr;
-                text-align: right;
-                overflow-wrap: anywhere;
-                line-height: 1.4;
-            }
-
-            .cost-box p {
-                color: var(--muted);
-                font-size: 11px;
-                margin-top: 6px;
-            }
-
-        .cost-icon {
-            width: 44px;
-            height: 44px;
+        .ring {
+            margin: 10px auto 22px;
+            border-radius: 50%;
             display: grid;
             place-items: center;
-            flex-shrink: 0;
-            border-radius: 10px;
-            background: #e6efff;
-            color: var(--blue-dark);
-            font-size: 24px;
-            font-weight: 700;
+            width: 166px;
+            aspect-ratio: 1;
+            background: conic-gradient(var(--accent) var(--ok),#78c2ff var(--ok) var(--next),#ff9b9b var(--next));
+            animation: arrive .6s
         }
 
-        .footer {
-            border-top: 1px solid var(--line);
-            padding: 19px 0;
-            background: #fff;
+            .ring strong {
+                background: var(--card);
+                border-radius: 50%;
+                width: 81%;
+                aspect-ratio: 1;
+                display: grid;
+                place-items: center
+            }
+
+        .legend {
+            justify-content: space-around;
+            font-size: 14px
         }
 
-        .footer-inner {
+        summary, article p {
+            padding: 12px 0;
+            border-bottom: 1px solid var(--edge);
+            overflow-wrap: anywhere
+        }
+
+        summary {
+            cursor: pointer;
+            font-weight: 600
+        }
+
+        em {
+            font-style: normal;
+            color: var(--accent);
+            font-size: 14px;
+            float: left
+        }
+
+        details[open] {
+            background: var(--tag);
+            border-radius: 12px;
+            padding: 12px;
+            animation: arrive .25s
+        }
+
+        form {
+            align-items: end;
+            gap: 12px
+        }
+
+        label {
+            flex: 1 1 215px;
+            min-width: 0
+        }
+
+        input, select {
+            display: block;
+            width: 100%;
+            padding: 9px 12px;
+            border: 1px solid var(--edge);
+            border-radius: 9px;
+            background: var(--bg);
+            color: white;
+            font: inherit
+        }
+
+            input[type=hidden] {
+                display: none
+            }
+
+        #find {
+            max-width: 400px
+        }
+
+        :focus-visible {
+            outline: 3px solid #83d4ff;
+            outline-offset: 3px
+        }
+
+        @@keyframes arrive {
+            from {
+                opacity: 0;
+                transform: translateY(8px)
+            }
+
+            to {
+                opacity: 1;
+                transform: none
+            }
+        }
+
+        @@keyframes drift {
+            to {
+                transform: translateX(10%) rotate(-8deg)
+            }
+        }
+
+        @@media(max-width:900px) {
+            .split {
+                grid-template-columns: 1fr
+            }
+
+            section {
+                grid-template-columns: repeat(2,minmax(0,1fr))
+            }
+
+            nav {
+                gap: 12px;
+                font-size: 14px
+            }
+
+                nav b {
+                    width: 100%
+                }
+
+            article, header {
+                padding: 15px
+            }
+
+            em {
+                display: block;
+                float: none
+            }
+
+            .tiles article:after {
+                display: none
+            }
+        }
+
+        @@media(max-width:450px) {
+            section {
+                gap: 8px
+            }
+
+            .shortcuts a {
+                font-size: 14px;
+                padding: 10px
+            }
+
+                .shortcuts a:after {
+                    display: none
+                }
+        }
+
+        @@media(prefers-reduced-motion:reduce) {
+            *, :before {
+                transition: none !important;
+                animation: none !important;
+                scroll-behavior: auto !important
+            }
+        }
+
+        @@media print {
+            nav, form, button, .shortcuts, #find, #notify, #new, header:before {
+                display: none !important
+            }
+
+            * {
+                color: black !important;
+                background: white !important;
+                animation: none !important
+            }
+
+            article {
+                break-inside: avoid
+            }
+        }
+
+        body {
+            font-family: "IBM Plex Sans Arabic",Tahoma,sans-serif;
+            color-scheme: dark
+        }
+
+        main {
+            max-width: 1360px
+        }
+
+        nav b {
             display: flex;
-            justify-content: space-between;
             align-items: center;
-            gap: 12px;
+            gap: 10px
+        }
+
+        .logo {
+            display: inline-block;
+            width: 25px;
+            height: 28px;
+            background: var(--accent);
+            clip-path: polygon(0 50%,22% 50%,22% 100%,39% 100%,39% 0,61% 0,61% 100%,78% 100%,78% 28%,100% 28%,100% 100%,0 100%)
+        }
+
+        nav a {
+            font-size: 14px;
+            font-weight: 600
+        }
+
+        nav form {
+            margin: 0
+        }
+
+        nav button, .ghost {
+            background: transparent;
+            border: 1px solid #7196d4;
+            color: #e2edff
+        }
+
+        header small {
+            font-size: 16px;
+            color: #fff
+        }
+
+        header h1 {
+            font-size: clamp(26px,3vw,36px)
+        }
+
+        .tiles article:nth-child(2) {
+            --accent: #ffbc6a
+        }
+
+        .tiles article:nth-child(3) {
+            --accent: #86cbff
+        }
+
+        .tiles article:last-child {
+            --accent: #ffa3a8
+        }
+
+        .tiles article:after {
+            background: repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 9px)
+        }
+
+        .tiles strong {
+            font-variant-numeric: tabular-nums
+        }
+
+        .ring {
+            background: conic-gradient(#9ccaff var(--stability),#284780 0);
+            width: 152px
+        }
+
+            .ring strong {
+                font-size: 27px
+            }
+
+        .risk {
+            height: 8px;
+            border-radius: 8px;
+            background: #294c88;
+            margin: 12px 0;
+            overflow: hidden
+        }
+
+            .risk i {
+                height: 100%;
+                display: block;
+                background: #ff969b;
+                transform-origin: right;
+                animation: grow .85s ease-out
+            }
+
+        @@keyframes grow {
+            from {
+                transform: scaleX(0)
+            }
+        }
+
+        .line, .row, .actions, .titlebar {
+            display: flex;
+            align-items: center;
             flex-wrap: wrap;
-            color: var(--muted);
-            font-size: 12px;
+            gap: 12px;
+            justify-content: space-between
         }
 
-        .footer strong {
-            color: var(--navy);
-            font-weight: 700;
+        .line {
+            padding: 14px 0;
+            border-bottom: 1px solid var(--edge)
         }
 
-        @@media(max-width:950px) {
-            .container {
-                width: calc(100% - 40px);
+            .line > div, .row > div, .titlebar > div {
+                min-width: 0;
+                overflow-wrap: anywhere
             }
 
-            .overview {
-                flex-direction: column;
-                align-items: flex-start;
-                padding: 24px;
-                gap: 16px;
+            .line button, .row button, .actions button, nav button {
+                font-size: 14px;
+                padding: 7px 14px
             }
 
-            .analysis-grid {
-                gap: 12px;
+            .line small, .row small {
+                display: block
             }
 
-            .panel {
-                padding: 20px;
+            .line button {
+                margin-inline-start: auto
+            }
+
+        .scroll {
+            max-height: 395px;
+            overflow-y: auto;
+            padding-inline-end: 8px;
+            scrollbar-color: #4165a2 transparent
+        }
+
+        .tag {
+            background: #1e407f;
+            border-radius: 30px;
+            padding: 3px 12px;
+            font-size: 13px;
+            color: #dfedff
+        }
+
+        .pause {
+            background: #542e43;
+            color: #ffcbce
+        }
+
+        .titlebar h2, .line h2 {
+            margin: 0
+        }
+
+        .row {
+            padding: 15px 0;
+            display: grid;
+            grid-template-columns: 1.35fr 1fr 100px auto;
+            border-bottom: 1px solid var(--edge)
+        }
+
+            .row:hover {
+                background: #163872
+            }
+
+            .row .actions {
+                justify-content: flex-start;
+                gap: 8px
+            }
+
+            .row .tag {
+                width: fit-content
+            }
+
+        .tools {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin: 16px 0
+        }
+
+            .tools input {
+                flex: 2 1 220px
+            }
+
+            .tools select {
+                flex: 1 1 160px
+            }
+
+        [hidden] {
+            display: none !important
+        }
+
+        dialog {
+            background: var(--card);
+            color: #fff;
+            border: 1px solid #4274bc;
+            border-radius: 21px;
+            padding: 25px;
+            width: min(680px,94vw);
+            max-height: 90dvh;
+            overflow: auto;
+            box-shadow: 0 24px 80px #02091999
+        }
+
+            dialog[open] {
+                animation: arrive .2s
+            }
+
+            dialog::backdrop {
+                background: #030d24ba;
+                backdrop-filter: blur(5px)
+            }
+
+            dialog form {
+                margin-top: 14px
+            }
+
+            dialog h2 {
+                margin: 0
+            }
+
+            dialog p {
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+                margin: 12px 0
+            }
+
+            dialog .actions, form .wide {
+                flex-basis: 100%
+            }
+
+            dialog .actions {
+                border-top: 1px solid #365996;
+                padding-top: 16px
+            }
+
+        textarea {
+            width: 100%;
+            display: block;
+            color: white;
+            background: var(--bg);
+            border-radius: 12px;
+            border: 1px solid var(--edge);
+            font: inherit;
+            padding: 12px;
+            resize: vertical
+        }
+
+        input, select, textarea {
+            color: #fff
+        }
+
+        label {
+            display: block;
+            font-size: 15px
+        }
+
+        .close {
+            padding: 4px 12px;
+            font-size: 20px
+        }
+
+        footer {
+            padding: 28px 0;
+            color: var(--muted)
+        }
+
+        .shortcuts button, .shortcuts a {
+            background: var(--card);
+            color: var(--accent);
+            padding: 16px;
+            text-align: right;
+            font-size: 15px;
+            border-radius: 16px;
+            border: 1px solid var(--edge)
+        }
+
+            .shortcuts button:after {
+                content: '←';
+                float: left
+            }
+
+            .shortcuts button:hover {
+                border-color: var(--accent)
+            }
+
+        [role=status] {
+            border-color: #89c5ff;
+            color: white
+        }
+
+        @@media(max-width:850px) {
+            .row {
+                grid-template-columns: 1fr 1fr
+            }
+
+                .row .actions {
+                    grid-column: 1/-1
+                }
+
+                .row .tag {
+                    grid-area: 1/2;
+                    justify-self: end
+                }
+
+                .row > div:nth-child(2) {
+                    grid-column: 1/-1
+                }
+
+            nav b {
+                width: auto
             }
         }
 
-        @@media(max-width:680px) {
-            .container {
-                width: calc(100% - 30px);
+        @@media(max-width:520px) {
+            .tiles small {
+                font-size: 13px
             }
 
-            .header-inner {
-                min-height: 68px;
-                flex-wrap: wrap;
-                padding-block: 12px;
-                gap: 12px;
+            .row {
+                gap: 6px
             }
 
-            .header-role {
-                order: 3;
-                width: 100%;
-                font-size: 12px;
+            .line .tag {
+                display: none
             }
 
-            .brand-mark {
-                width: 37px;
-                height: 37px;
-                font-size: 19px;
+            .shortcuts button, .shortcuts a {
+                font-size: 13px;
+                padding: 12px
             }
 
-            .brand-name {
-                font-size: 17px;
+                .shortcuts button:after {
+                    display: none
+                }
+
+            header {
+                padding: 20px
             }
 
-            .brand-caption {
-                font-size: 8px;
-                letter-spacing: 1.4px;
-            }
-
-            .back-link {
-                font-size: 11px;
-                padding: 8px 11px;
-            }
-
-            .main {
-                padding-block: 20px 30px;
-            }
-
-            .overview {
-                padding: 22px;
-                border-radius: 15px;
-            }
-
-            .metrics {
-                grid-template-columns: 1fr;
-                gap: 12px;
-            }
-
-            .analysis-grid {
-                grid-template-columns: 1fr;
-                gap: 14px;
-            }
-
-            .metric {
-                padding: 21px;
-            }
-
-            .panel {
-                padding: 20px;
+            dialog {
+                padding: 17px
             }
         }
 
         @@media(prefers-reduced-motion:reduce) {
-            *, *::before, *::after {
-                scroll-behavior: auto !important;
-                transition: none !important;
-                animation: none !important;
+            header:before, .risk i, dialog[open] {
+                animation: none
             }
         }
     </style>
 </head>
-<body>
-    <header class="header">
-        <nav class="container header-inner" aria-label="التنقل الرئيسي">
-            <div class="brand" aria-label="SmartHR Enterprise">
-                <span class="brand-mark" aria-hidden="true">S</span>
-                <span><span class="brand-name">SmartHR</span><span class="brand-caption">ENTERPRISE</span></span>
-            </div>
-            <span class="header-role">الموارد البشرية</span>
-            <a href="/MultiRole/PublicVisitor" class="back-link">العودة للرئيسية العامة <span aria-hidden="true">→</span></a>
+<body class="royal">
+    <main>
+        <nav aria-label="التنقل الرئيسي">
+            <b dir="ltr">SmartHR <i class="logo" aria-hidden="true"></i></b>
+            <a href="#workforce">نظرة عامة</a>
+            <a href="#directory">الموظفون</a>
+            <a href="#approvals">الموافقات (@pending.Count)</a>
+            <a href="#stability">الاستقرار والمخاطر</a>
+            <a href="@Url.Action("Index", "Dashboard")">لوحة التحكم</a>
+            <form method="post" action="@Url.Action("Logout","Dashboard")">
+                @Html.AntiForgeryToken()
+                <button class="ghost" type="submit">تسجيل الخروج</button>
+            </form>
         </nav>
-    </header>
-
-    <main class="container main">
-        <header class="overview">
+        <header>
             <div>
-                <h1>تحليلات الشركة واستقرار الكفاءات</h1>
-                <p>رؤية شاملة لأعداد الموظفين، ومؤشرات الاستقرار الوظيفي، ومخاطر مغادرة الكفاءات.</p>
+                <small>@(board?.Name ?? "SmartHR")</small>
+                <h1>إدارة الموارد البشرية</h1>
+                <span>ملفات الموظفين والموافقات النهائية ومؤشرات الاستقرار</span>
             </div>
-            <nav class="overview-links" aria-label="أقسام لوحة التحليل">
-                <a href="#workforce">مؤشرات الموظفين</a>
-                <a href="#stability">الاستقرار والمخاطر</a>
-            </nav>
+            @if (canWrite)
+            {
+                <button type="button" data-new>＋ إضافة موظف</button>
+            }
+            else
+            {
+                <span class="tag">عرض فقط</span>
+            }
         </header>
-
-        <section id="workforce" class="metrics" aria-label="مؤشرات الموظفين">
-            <article class="metric">
-                <div><h2>إجمالي الموظفين</h2><strong>@Model.TotalEmployees</strong></div>
-                <span class="metric-icon team" aria-hidden="true"></span>
-            </article>
-            <article class="metric metric-risk">
-                <div><h2>الموظفون ذوو مخاطر المغادرة المرتفعة</h2><strong>@Model.CriticalAtRisk</strong></div>
-                <span class="metric-icon risk-icon" aria-hidden="true"></span>
-            </article>
+        @if (!string.IsNullOrEmpty(result))
+        {
+            <p role="status">@result</p>
+        }
+        @if (board == null)
+        {
+            <p role="status">تحتاج إدارة الموظفين إلى النسخة المحدّثة من MultiRoleController.</p>
+        }
+        <section class="tiles" id="workforce" aria-label="أهم المؤشرات">
+            <article><small>الحسابات النشطة بالشركة</small><strong>@Model.TotalEmployees</strong></article>
+            <article><small>بانتظار الاعتماد النهائي</small><strong>@(board == null ? "—" : pending.Count.ToString())</strong></article>
+            <article><small>استقرار الكفاءات</small><strong>@(predictions? stability.ToString("0.#") + "%" : "—")</strong></article>
+            <article><small>خطر مغادرة مرتفع</small><strong>@(predictions? Model.CriticalAtRisk.ToString() : "—")</strong></article>
         </section>
-
-        <div class="analysis-grid">
-            <section class="panel" id="stability" aria-labelledby="stabilityTitle">
-                <div class="panel-header">
-                    <div>
-                        <h2 id="stabilityTitle">مؤشر استقرار الكفاءات</h2>
-                        <p>القيمة الحالية لمؤشر الاستقرار الوظيفي.</p>
-                    </div>
+        <div class="split">
+            <article id="approvals">
+                <div class="titlebar">
+                    <h2>الموافقات النهائية</h2>
+                    @if (canWrite)
+                    {
+                        <a href="@Url.Action("Index", "Dashboard")#managerRequestsCard">عرض السجل ←</a>
+                    }
                 </div>
-                <div class="stability-layout">
-                    <div class="gauge" style="--percentage:@(stabilityWidth)%;">
-                        <div class="gauge-content">
-                            <strong class="gauge-number">@Model.CompanyStabilityIndex%</strong>
-                            <span class="gauge-label">مؤشر الاستقرار</span>
+                <p>تظهر هنا الطلبات التي وافق عليها المدير المباشر.</p>
+                <div class="scroll">
+                    @if (pending.Count == 0)
+                    {
+                        <p class="line">لا توجد طلبات بانتظار قرار نهائي.</p>
+                    }
+                    @foreach (var request in pending)
+                    {
+                        <div class="line">
+                            <div><b>@request.Name</b><small>#@request.Id · @request.Title</small></div>
+                            <span class="tag">موافقة أولية</span>
+                            <button type="button" data-review="@request.Id" data-title="@request.Title" data-person="@request.Name"
+                                    data-details="@request.Details" data-note="@request.Note">
+                                مراجعة
+                            </button>
                         </div>
-                    </div>
-                    <div class="gauge-scale" aria-hidden="true"><span>0%</span><span>100%</span></div>
+                    }
                 </div>
-            </section>
-
-            <section class="panel balance-panel" aria-labelledby="riskTitle">
-                <div class="panel-header">
-                    <div>
-                        <h2 id="riskTitle">مخاطر الدوران الوظيفي وتكلفته</h2>
-                        <p>نسبة الحالات الحرجة والتكلفة التقديرية المسجلة.</p>
-                    </div>
+            </article>
+            <article id="stability">
+                <h2>استقرار الكفاءات</h2>
+                <div class="ring" style="--stability:@(stabilityWidth)%">
+                    <strong>@(predictions? stability.ToString("0.#") + "%" : "—")</strong>
                 </div>
-                @if (canCalculateRiskShare)
+                @if (riskReady)
                 {
-                    <div class="risk-meter">
-                        <div class="risk-heading">
-                            <span>نسبة الموظفين ذوي المخاطر المرتفعة</span>
-                            <strong>@riskShare.ToString("0.#")%</strong>
-                        </div>
-                        <div class="risk-track" aria-hidden="true"><span style="width:@(riskWidth)%"></span></div>
-                        <p class="risk-equiv">@Model.CriticalAtRisk موظف من أصل @Model.TotalEmployees</p>
-                    </div>
+                    <div class="titlebar"><small>خطر مغادرة مرتفع</small><b>@share.ToString("0.#")%</b></div>
+                    <div class="risk"><i style="width:@(share.ToString(CultureInfo.InvariantCulture))%"></i></div>
+                    <small>@Model.CriticalAtRisk من أصل @Model.TotalEmployees حسابًا نشطًا</small>
                 }
                 else
                 {
-                    <p class="risk-empty">لا تتوفر أعداد متسقة كافية لحساب نسبة المخاطر.</p>
+                    <p>لا تتوفر بيانات كافية لحساب نسبة المخاطر.</p>
                 }
-                <div class="cost-box">
-                    <div>
-                        <h3>التكلفة التقديرية للدوران الوظيفي</h3>
-                        <strong>@Model.TotalTurnoverCost.ToString("C")</strong>
-                        <p>القيمة التقديرية حسب بيانات النظام.</p>
-                    </div>
-                    <span class="cost-icon" aria-hidden="true">≋</span>
-                </div>
+                <details>
+                    <summary>تكلفة الدوران الوظيفي</summary>
+                    <b>@Model.TotalTurnoverCost.ToString("C")</b>
+                    <p>قيمة تجريبية ثابتة لعرض المؤشر فقط.</p>
+                </details>
+            </article>
+        </div>
+        @if (board != null)
+        {
+            <section class="shortcuts" aria-label="إجراءات سريعة">
+                <a href="#directory">ملفات الموظفين والرواتب</a>
+                @if (canWrite)
+                {
+                    <button type="button" data-message="تنبيه">إرسال تنبيه</button>
+                    <button type="button" data-message="إنجاز">إضافة إنجاز</button>
+                }
+                <a href="@Url.Action("ExportExecutiveReport", "Dashboard")">تنزيل تقرير الشركة</a>
             </section>
-        </div>
+            <article id="directory">
+                <div class="titlebar">
+                    <h2>دليل الموظفين</h2>
+                    <small id="count" aria-live="polite">@board.Staff.Count سجل</small>
+                </div>
+                <div class="tools">
+                    <input type="search" id="find" placeholder="الاسم، الرقم الوظيفي أو المسمى" aria-label="البحث عن موظف" />
+                    <select id="dept" aria-label="القسم">
+                        <option value="">كل الأقسام</option>
+                        @foreach (var dept in board.Departments)
+                        {
+                            <option value="@dept.Key">@dept.Value</option>
+                        }
+                    </select>
+                    <select id="state" aria-label="حالة الحساب">
+                        <option value="">كل الحالات</option>
+                        <option value="Active">نشط</option>
+                        <option value="Inactive">معطّل</option>
+                    </select>
+                </div>
+                <div class="scroll">
+                    @foreach (var person in board.Staff)
+                    {
+                        var active = person.Status == "Active";
+                        <div class="row" data-id="@person.Id" data-name="@person.Name" data-code="@person.Code"
+                             data-title="@person.Title" data-dept="@person.DepartmentId" data-state="@person.Status"
+                             data-level="@person.Level" data-manager="@person.ManagerId"
+                             data-email="@(canWrite? person.Email: null)"
+                             data-salary="@(canWrite? person.Salary?.ToString(CultureInfo.InvariantCulture) : null)">
+                            <div><b>@person.Name</b><small>@person.Code · @person.Title</small></div>
+                            <div>@person.Department<small>المستوى @person.Level · أيام الغياب هذا الشهر @person.Absent</small></div>
+                            <span class="tag @(active ? "" : "pause")">@(active ? "نشط" : "معطّل")</span>
+                            @if (canWrite)
+                            {
+                                <div class="actions">
+                                    <button type="button" data-edit>الملف والراتب</button>
+                                    <button type="button" class="ghost" data-account>إدارة الحساب</button>
+                                    @if (active)
+                                    {
+                                        <button type="button" class="ghost" data-message="إنجاز">＋ إنجاز</button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    <p id="empty" hidden>لا توجد نتائج مطابقة.</p>
+                </div>
+            </article>
+            <article>
+                <details>
+                    <summary>صندوق الوارد (@board.Inbox.Length)</summary>
+                    @foreach (var item in board.Inbox)
+                    {
+                        <div class="line">
+                            <div><b>@item.Kind · @item.From</b><p>@item.Body</p></div>
+                            <small dir="ltr">@item.At.ToString("yyyy-MM-dd HH:mm") UTC</small>
+                        </div>
+                    }
+                </details>
+            </article>
+        }
+        <footer class="titlebar"><b>SmartHR Enterprise</b><a href="@Url.Action("PublicVisitor", "MultiRole")">العودة للرئيسية العامة ←</a></footer>
     </main>
-    <footer class="footer">
-        <div class="container footer-inner">
-            <strong>SmartHR Enterprise</strong>
-            <span>لوحة تحليلات الموارد البشرية</span>
-        </div>
-    </footer>
+
+    <dialog id="review" aria-labelledby="reviewTitle">
+        <div class="titlebar"><h2 id="reviewTitle">مراجعة الطلب</h2><button type="button" class="close ghost" aria-label="إغلاق" data-close>×</button></div>
+        <p id="requestBody"></p>
+        <p id="managerNote"></p>
+        @if (canWrite)
+        {
+            <a id="detailsLink" href="@Url.Action("Index", "Dashboard")#managerRequestsCard">عرض التواريخ والمبالغ والمرفقات من لوحة الطلبات ←</a>
+        }
+        @if (canWrite)
+        {
+            <form action="@Url.Action("Decide","MultiRole")" method="post" id="decisionForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" />
+                <input type="hidden" name="hr" value="true" />
+                <label class="wide">
+                    ملاحظة القرار (مطلوبة للرفض)
+                    <textarea name="note" rows="3" maxlength="500"></textarea>
+                </label>
+                <div class="actions">
+                    <button type="submit" name="choice" value="Approved">اعتماد نهائي</button>
+                    <button type="submit" name="choice" value="Rejected" class="danger">رفض الطلب</button>
+                </div>
+            </form>
+        }
+    </dialog>
+    @if (canWrite && board != null)
+    {
+        <dialog id="profile" aria-labelledby="profileTitle">
+            <div class="titlebar"><h2 id="profileTitle">ملف الموظف</h2><button type="button" class="close ghost" aria-label="إغلاق" data-close>×</button></div>
+            <p id="profileHelp"></p>
+            <form action="@Url.Action("ProfileChange","MultiRole")" method="post" id="profileForm" autocomplete="off">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="0" />
+                <label data-create>الرقم الوظيفي<input name="Code" required maxlength="20" dir="ltr" /></label>
+                <label data-create>كلمة مرور (١٢ حرفاً على الأقل)<input name="Password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" /></label>
+                <label>الاسم الكامل<input name="Name" required maxlength="150" /></label>
+                <label>البريد الوظيفي<input name="Email" type="email" required maxlength="150" dir="ltr" /></label>
+                <label>المسمى الوظيفي<input name="Title" required maxlength="100" /></label>
+                <label>الراتب الأساسي<input name="Salary" type="number" min="0" max="99999999.99" step="0.01" required /></label>
+                <label>
+                    القسم
+                    <select name="Department" required>
+                        <option value="">اختر القسم</option>
+                        @foreach (var d in board.Departments)
+                        {
+                            <option value="@d.Key">@d.Value</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    المدير المباشر
+                    <select name="Manager" required>
+                        <option value="">اختر المدير</option>
+                        @foreach (var m in board.Managers)
+                        {
+                            <option value="@m.Key">@m.Value</option>
+                        }
+                    </select>
+                </label>
+                @if (board.Managers.Count == 0 || board.Departments.Count == 0)
+                {
+                    <p class="wide">يلزم وجود قسم ومدير نشط لإتمام الحفظ.</p>
+                }
+                <div class="actions">
+                    <button type="submit" id="saveProfile">حفظ البيانات</button>
+                    <button type="submit" class="ghost" name="promote" value="true" id="promote">حفظ وترقية مستوى واحد</button>
+                </div>
+            </form>
+        </dialog>
+        <dialog id="account" aria-labelledby="accountTitle">
+            <div class="titlebar"><h2 id="accountTitle">إدارة الحساب</h2><button type="button" class="close ghost" aria-label="إغلاق" data-close>×</button></div>
+            <p>التعطيل يمنع الدخول ويمكن التراجع عنه. الأرشفة تُبقي السجلات وتزيل الموظف من الدليل، ولا يمكن استعادته من هذه الشاشة. احسم الطلبات المفتوحة أولاً.</p>
+            <form action="@Url.Action("Account","MultiRole")" method="post" id="accountForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" />
+                <div class="actions">
+                    <button type="submit" name="state" id="toggle"></button>
+                    <button type="submit" name="state" value="Archived" class="danger">أرشفة الموظف</button>
+                </div>
+            </form>
+        </dialog>
+        <dialog id="message" aria-labelledby="messageTitle">
+            <div class="titlebar"><h2 id="messageTitle">إرسال تنبيه</h2><button type="button" class="close ghost" aria-label="إغلاق" data-close>×</button></div>
+            <form action="@Url.Action("Send","MultiRole")" method="post" id="messageForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="hr" value="true" />
+                <input type="hidden" name="kind" />
+                <label class="wide">
+                    المستلم
+                    <select name="id" required>
+                        <option value="">اختر المستلم</option>
+                        <optgroup label="الموظفون">
+                            @foreach (var e in activeStaff)
+                            {
+                                <option value="@e.Id">@e.Name · @e.Code</option>
+                            }
+                        </optgroup>
+                        <optgroup label="المديرون" id="managerOptions">
+                            @foreach (var boss in board.Managers)
+                            {
+                                <option value="@boss.Key">@boss.Value</option>
+                            }
+                        </optgroup>
+                    </select>
+                </label>
+                <label class="wide">
+                    <span id="bodyLabel">نص التنبيه</span>
+                    <textarea name="body" maxlength="500" rows="4" required></textarea>
+                </label>
+                <button type="submit" id="send">إرسال</button>
+            </form>
+        </dialog>
+    }
+    <script>
+        (() => {
+            'use strict';
+            const byId = id => document.getElementById(id);
+            const field = (form, key) => form.elements.namedItem(key);
+            const rows = [...document.querySelectorAll('.row[data-id]')];
+            function refresh() {
+                const term = byId('find').value.toLowerCase().trim();
+                let count = 0;
+                for (const row of rows) {
+                    const d = row.dataset;
+                    row.hidden = ![d.name,d.title,d.code].join(' ').toLowerCase().includes(term)
+                        || !!(byId('dept').value && d.dept !== byId('dept').value)
+                        || !!(byId('state').value && d.state !== byId('state').value);
+                    if (!row.hidden) count++;
+                }
+                byId('count').textContent = count + ' سجل';
+                byId('empty').hidden = count > 0;
+            }
+            if (byId('find')) {
+                byId('find').addEventListener('input',refresh);
+                for (const id of ['dept','state']) byId(id).addEventListener('change',refresh);
+                refresh();
+            }
+            function profile(d) {
+                const form = byId('profileForm');
+                form.reset();
+                for (const label of form.querySelectorAll('[data-create]')) {
+                    label.hidden = !!d;
+                    label.querySelector('input').disabled = !!d;
+                }
+                byId('profileTitle').textContent = d ? d.name + ' · ' + d.code : 'إضافة موظف جديد';
+                byId('profileHelp').textContent = d ? 'المستوى الحالي ' + d.level + ' · للنقل اختر القسم والمدير ثم احفظ البيانات.' : 'سيُنشأ حساب نشط بصلاحية موظف.';
+                byId('promote').hidden = byId('promote').disabled = !d || d.state !== 'Active';
+                byId('saveProfile').textContent = d ? 'حفظ البيانات' : 'إنشاء الحساب';
+                if (d) {
+                    for (const [key,prop] of Object.entries({id:'id',Name:'name',Email:'email',Title:'title',Salary:'salary',Department:'dept',Manager:'manager'}))
+                        field(form,key).value = d[prop] ?? '';
+                } else field(form,'id').value = '0';
+                byId('profile').showModal();
+            }
+            document.addEventListener('click', event => {
+                const button = event.target.closest('button');
+                if (!button) return;
+                const d = button.closest('.row')?.dataset;
+                if (button.hasAttribute('data-close')) button.closest('dialog').close();
+                if (button.hasAttribute('data-new')) profile(null);
+                if (button.hasAttribute('data-edit')) profile(d);
+                if (button.hasAttribute('data-account')) {
+                    field(byId('accountForm'),'id').value = d.id;
+                    byId('accountTitle').textContent = d.name + ' · ' + d.code;
+                    const active = d.state === 'Active';
+                    byId('toggle').value = active ? 'Inactive' : 'Active';
+                    byId('toggle').textContent = active ? 'تعطيل الحساب' : 'إعادة التفعيل';
+                    byId('account').showModal();
+                }
+                if (button.hasAttribute('data-review')) {
+                    const r = button.dataset;
+                    byId('reviewTitle').textContent = '#' + r.review + ' · ' + r.person + ' · ' + r.title;
+                    byId('requestBody').textContent = r.details || 'لا يوجد وصف إضافي.';
+                    byId('managerNote').textContent = 'ملاحظة المدير · ' + (r.note || 'لا توجد ملاحظة');
+                    const form = byId('decisionForm');
+                    if (form) {
+                        form.reset();
+                        field(form,'id').value = r.review;
+                        byId('detailsLink').hash = 'req-card-' + r.review;
+                    }
+                    byId('review').showModal();
+                }
+                if (button.hasAttribute('data-message')) {
+                    const form = byId('messageForm');
+                    form.reset();
+                    const achievement = button.dataset.message === 'إنجاز';
+                    field(form,'kind').value = button.dataset.message;
+                    byId('managerOptions').disabled = byId('managerOptions').hidden = achievement;
+                    field(form,'id').value = d?.id || '';
+                    byId('messageTitle').textContent = achievement ? 'إضافة إنجاز لموظف' : 'إرسال تنبيه';
+                    byId('bodyLabel').textContent = achievement ? 'وصف الإنجاز' : 'نص التنبيه';
+                    byId('send').textContent = achievement ? 'حفظ الإنجاز' : 'إرسال التنبيه';
+                    byId('message').showModal();
+                }
+            });
+            document.querySelectorAll('dialog form').forEach(form => {
+                form.addEventListener('submit', event => {
+                    const button = event.submitter;
+                    if (!button || form.dataset.busy) {event.preventDefault(); return;}
+                    if (button.value === 'Rejected' && !field(form,'note').value.trim()) {
+                        event.preventDefault(); alert('اكتب سبب الرفض أولاً.'); field(form,'note').focus(); return;
+                    }
+                    if (form === byId('messageForm') && !field(form,'body').value.trim()) {
+                        event.preventDefault(); field(form,'body').focus(); return;
+                    }
+                    if (!confirm('تأكيد إجراء «' + button.textContent.trim() + '»؟')) {event.preventDefault(); return;}
+                    form.dataset.busy = 'true';
+                });
+            });
+            document.querySelectorAll('dialog').forEach(modal => modal.addEventListener('close', () => {
+                const previous = modal.querySelector('form');
+                if (previous) { previous.reset(); delete previous.dataset.busy; }
+                if (modal.id === 'profile') field(byId('profileForm'),'Password').value = '';
+            }));
+            window.addEventListener('pageshow', () => document.querySelectorAll('form[data-busy]').forEach(f=>delete f.dataset.busy));
+        })();
+    </script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 ﻿@model List<SmartHR_Platform.Models.EmployeeRequest>
 @using System.Text
+@using Microsoft.AspNetCore.Http
 @{
     string TryRepairUtf8Latin1Mojibake(string text)
     {
@@ -97,10 +98,19 @@
         .ToList();
 
     int pendingCount = ViewBag.PendingCount ?? 0;
+    bool isReview = currentRole == "Manager" || currentRole == "HR";
+    var queue = Model.Where(r => !r.IsAnonymous).ToList();
     int approvedCount = ViewBag.ApprovedCount ?? 0;
     int rejectedCount = ViewBag.RejectedCount ?? 0;
     int anonymousCount = ViewBag.AnonymousCount ?? 0;
     string initialStatusFilter = ViewBag.InitialStatusFilter ?? "All";
+    if (isReview)
+    {
+        pendingCount = queue.Count(r => r.Status == SmartHR_Platform.Models.RequestStatus.Pending);
+        approvedCount = queue.Count(r => r.Status == SmartHR_Platform.Models.RequestStatus.Approved);
+        rejectedCount = queue.Count(r => r.Status == SmartHR_Platform.Models.RequestStatus.Rejected);
+    }
+    string acceptedLabel = currentRole == "Manager" ? "موافقة أولية" : "اعتماد نهائي";
     int priorityTotalCount = priorityRequests.Count + highRiskEmployees.Count;
     // Read-only personal activity summary; no database or controller changes.
     var personalApproved = currentRole == "Employee"
@@ -643,7 +653,6 @@
         .theme-admin .dash-header {
             border-right: 4px solid var(--role-brand);
         }
-
 
         @@media(max-width:900px) {
             body {
@@ -1497,9 +1506,422 @@
                     display: none
                 }
         }
+        /* SmartHR C — staff operations */
+        body.theme-hr {
+            --canvas: #071636;
+            --panel: #102b60;
+            --line: #2a4b81;
+            --accent: #d6e6ff;
+            --mast: #2058ce;
+            --sub: #c1d2ed;
+            --inset: #0a204a;
+            --shade: #1e407f
+        }
+
+        body.theme-manager {
+            --canvas: #091322;
+            --panel: #122238;
+            --line: #2b435e;
+            --accent: #ffd38c;
+            --mast: #244569;
+            --sub: #bed0e6;
+            --inset: #0d1c2f;
+            --shade: #213750
+        }
+
+        body:is(.theme-manager,.theme-hr) {
+            --shine: var(--accent);
+            --role-brand: var(--accent);
+            --role-soft: var(--shade);
+            --role-edge: var(--line);
+            --role-bg: var(--canvas);
+            --surface-border: var(--line);
+            background: var(--canvas);
+            color: #f6faff
+        }
+
+        .c-view .smart-top, .c-view .dash-main {
+            background: var(--canvas) !important;
+            color: #f6faff
+        }
+
+            .c-view .smart-top :is(a,small,span), .c-view .smart-top .smart-logo {
+                color: #edf5ff !important
+            }
+
+            .c-view .smart-top a:is([aria-current],:hover) {
+                background: var(--shade) !important;
+                color: var(--accent) !important
+            }
+
+            .c-view .smart-top .smart-logo i b {
+                background: var(--accent)
+            }
+
+        .c-view .smart-inner, .c-view .smart-links {
+            flex-wrap: wrap
+        }
+
+        .c-view .smart-id a {
+            border-color: var(--line)
+        }
+
+        .c-view .dash-main :where(.panel,.card-item,.hr-whistle-item,.priority-item,#managerDecisionsCard,#hrReportCard,#whistleblowerSection,#recentDecisionsList>div,.status-line), .c-view #companyAnalytics > button.panel {
+            background: var(--panel) !important;
+            border: 1px solid var(--line) !important;
+            color: #f7faff !important;
+            border-radius: 18px;
+            box-shadow: none
+        }
+
+        .c-view .dash-main .dash-header.panel {
+            background: linear-gradient(108deg,var(--mast),var(--panel) 86%) !important;
+            margin-bottom: 18px !important;
+            border-radius: 20px !important;
+            min-height: 138px
+        }
+
+        .c-view .dash-header:before {
+            opacity: .17;
+            animation: cWave 13s ease-in-out infinite alternate
+        }
+
+        .c-view #companyAnalytics {
+            display: grid !important;
+            grid-template-columns: repeat(4,minmax(0,1fr));
+            gap: 16px;
+            background: none;
+            padding: 0;
+            margin-bottom: 18px
+        }
+
+            .c-view #companyAnalytics > button.panel {
+                padding: 20px;
+                text-align: right;
+                min-height: 118px;
+                transition: transform .23s,border-color .23s
+            }
+
+                .c-view #companyAnalytics > button.panel:hover, .c-view .c-short a:hover {
+                    transform: translateY(-4px);
+                    border-color: var(--accent) !important
+                }
+
+            .c-view #companyAnalytics button > div {
+                flex-wrap: wrap;
+                gap: 8px
+            }
+
+                .c-view #companyAnalytics button > div > span:first-child {
+                    color: #fff !important;
+                    font-size: 29px
+                }
+
+            .c-view #companyAnalytics button:nth-child(2) > div > span:first-child {
+                color: #ffc57f !important
+            }
+
+            .c-view #companyAnalytics button:nth-child(3) > div > span:first-child {
+                color: #ff9a9f !important
+            }
+
+        .c-view .dash-main :is(h2,h3,h4,.text-slate-900,.text-slate-800,.text-slate-700,th,td,.status-line strong) {
+            color: #f5f8ff !important
+        }
+
+        .c-view .dash-main :is(.text-slate-600,.text-slate-500,.text-slate-400,.text-slate-300,.dash-kpis button>p,.dash-header p,.status-line span) {
+            color: var(--sub) !important
+        }
+
+        .c-view .dash-main :is(.text-blue-700,.text-indigo-700,.text-amber-700,.text-amber-800,.text-amber-900,.text-emerald-800,.text-emerald-700) {
+            color: var(--accent) !important
+        }
+
+        .c-view .dash-main :is(.text-rose-600,.text-rose-700,.text-rose-800) {
+            color: #ffa4ab !important
+        }
+
+        .c-view .dash-main :is(.bg-white,.bg-slate-50,.bg-slate-100,.bg-blue-50,.bg-amber-50,.bg-amber-100,.bg-emerald-100,.bg-indigo-100,.bg-rose-100,[class*="bg-blue-50/"],input:not([type=checkbox]),select,thead,th,.filter-btn) {
+            background: var(--inset) !important;
+            color: #e8f1ff;
+            border-color: var(--line) !important
+        }
+
+        .c-view .dash-main :is([class*="border-slate-"],[class*="border-blue-"],tr,td) {
+            border-color: var(--line) !important
+        }
+
+        .c-view .dash-main :is(.bg-emerald-600,.primary-btn,.bg-blue-700.filter-btn,.c-button) {
+            background: var(--accent) !important;
+            color: #081832 !important;
+            border-radius: 10px;
+            font-weight: 800
+        }
+
+        .c-view .dash-main .bg-rose-600 {
+            background: #a52a43 !important;
+            color: white !important
+        }
+
+        .c-view .dash-main .request-item {
+            background: var(--inset) !important;
+            border-inline-start: 3px solid var(--line) !important
+        }
+
+        .c-view .request-item[data-status=Pending] {
+            border-inline-start-color: var(--accent) !important
+        }
+
+        .c-view .dash-main input::placeholder {
+            color: #a4bada
+        }
+
+        .c-view .dash-main button:hover, .c-view .dash-main a:hover {
+            filter: brightness(1.1)
+        }
+
+        .c-view .dash-main :focus-visible {
+            outline: 3px solid #79c9ff;
+            outline-offset: 3px
+        }
+
+        .c-view .dash-main :is(p,h4,td) {
+            overflow-wrap: anywhere
+        }
+
+        .c-view .dash-main .manager-workspace {
+            display: grid !important;
+            grid-template-columns: minmax(0,1.85fr) minmax(0,1fr);
+            gap: 18px;
+            align-items: start
+        }
+
+        .c-view .manager-workspace > div {
+            grid-column: auto !important;
+            min-width: 0
+        }
+
+        .c-view #managerRequestsCard, .c-view #managerDecisionsCard {
+            padding: 22px
+        }
+
+        .c-view .c-short {
+            display: grid;
+            grid-template-columns: repeat(4,1fr);
+            gap: 15px;
+            margin: 18px 0
+        }
+
+        .c-short a {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: var(--panel);
+            color: var(--accent);
+            border: 1px solid var(--line);
+            padding: 17px;
+            border-radius: 16px;
+            transition: transform .22s;
+            font-weight: 800;
+            font-size: 14px
+        }
+
+            .c-short a:after {
+                content: '←';
+                font-size: 18px
+            }
+
+        .c-ring {
+            margin: 12px auto 18px;
+            width: 158px;
+            aspect-ratio: 1;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: conic-gradient(var(--accent) var(--done),#70b8ff var(--done) var(--pending),#ff8e97 var(--pending));
+            animation: cIn .55s ease-out
+        }
+
+            .c-ring > div {
+                background: var(--panel);
+                width: 81%;
+                aspect-ratio: 1;
+                border-radius: 50%;
+                display: grid;
+                align-content: center;
+                text-align: center;
+                color: var(--sub);
+                font-size: 12px
+            }
+
+            .c-ring strong {
+                color: white;
+                font-size: 29px
+            }
+
+        .c-legend {
+            display: flex;
+            justify-content: space-around;
+            gap: 8px;
+            flex-wrap: wrap;
+            font-size: 12px;
+            margin-bottom: 25px
+        }
+
+            .c-legend span:before {
+                content: '●';
+                color: var(--accent);
+                margin-inline-end: 6px
+            }
+
+            .c-legend span:nth-child(2):before {
+                color: #70b8ff
+            }
+
+            .c-legend span:last-child:before {
+                color: #ff8e97
+            }
+
+        .c-view .dash-main .c-button {
+            display: inline-block;
+            padding: 10px 17px;
+            font-size: 13px
+        }
+
+        .c-view .status-line {
+            display: none
+        }
+
+        .c-view .dash-main .dash-header #notifDropdown {
+            width: min(320px,84vw)
+        }
+
+            .c-view .dash-main .dash-header #notifDropdown p {
+                color: var(--sub) !important
+            }
+
+        .c-view .dash-main #requestsListContainer {
+            max-height: 670px;
+            overflow-y: auto;
+            padding: 3px;
+            scrollbar-color: var(--line) var(--inset)
+        }
+
+        .c-view .dash-main #recentDecisionsList {
+            max-height: 400px;
+            overflow: auto
+        }
+
+        .c-view .dash-main .manager-workspace #managerDecisionsCard {
+            position: static
+        }
+
+        .c-view #companyAnalytics [data-rolling] {
+            color: transparent !important
+        }
+
+        .c-view #companyAnalytics button.panel > p, .c-view #companyAnalytics button.panel > div > span:last-child {
+            color: var(--sub) !important
+        }
+
+        .c-view .dash-main #companyAnalytics button.panel > div > span[data-rolling]:first-child {
+            color: transparent !important
+        }
+
+            .c-view .dash-main #companyAnalytics button.panel > div > span[data-rolling]:first-child:after {
+                color: #fff !important
+            }
+
+        .c-view .dash-main .dash-header.panel :is(.bg-slate-100,#notifDropdown) {
+            color: white !important
+        }
+
+        .c-view .dash-main :is(.bg-rose-50,.bg-emerald-50,[class*="bg-slate-50/"],[class*="bg-blue-50/"]) {
+            background: var(--shade) !important
+        }
+
+        .c-view .dash-main #managerRequestsCard input:not([type=checkbox]), .c-view .dash-main #managerRequestsCard select {
+            color: #f1f6ff !important
+        }
+
+        .c-view .dash-main #managerRequestsCard .filter-btn.bg-blue-700 {
+            color: #081832 !important
+        }
+
+        .c-view .dash-main .request-item[data-status=Pending] {
+            border-inline-start: 3px solid var(--accent) !important
+        }
+
+        .c-view .dash-main .request-item:not([data-status=Pending]) {
+            border-inline-start: 3px solid #729bd8 !important
+        }
+
+        .c-view .dash-main .dash-header.panel:before {
+            background-size: 110% 100%
+        }
+
+        @@keyframes cWave {
+            to {
+                background-position: 65px 0;
+                opacity: .27
+            }
+        }
+
+        @@keyframes cIn {
+            from {
+                opacity: 0;
+                transform: scale(.94)
+            }
+        }
+
+        @@media(max-width:980px) {
+            .c-view #companyAnalytics, .c-view .c-short {
+                grid-template-columns: repeat(2,minmax(0,1fr))
+            }
+
+            .c-view .dash-main .manager-workspace {
+                grid-template-columns: 1fr
+            }
+        }
+
+        @@media(max-width:560px) {
+            .c-view #companyAnalytics, .c-view .c-short {
+                gap: 8px
+            }
+
+                .c-view #companyAnalytics > button.panel, .c-short a, .c-view #managerRequestsCard, .c-view #managerDecisionsCard {
+                    padding: 12px
+                }
+
+            .c-view .request-item .flex-1 {
+                min-width: 0
+            }
+
+            .c-view .request-item > div {
+                display: block
+            }
+
+            .c-view .request-item [id^=req-action-box] {
+                margin-top: 9px
+            }
+
+            .c-short a {
+                font-size: 12px
+            }
+        }
+
+        @@media(prefers-reduced-motion:reduce) {
+            .c-view *, .c-view *:before {
+                animation: none !important;
+                transition: none !important;
+                scroll-behavior: auto !important
+            }
+        }
+
     </style>
 </head>
-<body class="min-h-screen overflow-x-hidden @roleTheme">
+<body class="min-h-screen overflow-x-hidden @roleTheme @(isReview ? "c-view" : "")">
     <div class="ambient-orb orb-1"></div>
     <div class="ambient-orb orb-2"></div>
 
@@ -1516,17 +1938,20 @@
                 <a href="#dashboardTop">نظرة عامة</a>
                 @if (currentRole == "Employee")
                 {
-                    <a href="#employeeAchievements">الإنجازات</a>
+                    <a href="/MultiRole/Employee">ملفي وإنجازاتي</a>
                     <a href="#employeeFormCard">طلب وظيفي جديد</a>
                     <a href="#employeeRequestsCard">متابعة طلباتي</a>
                 }
                 else if (currentRole == "Manager")
                 {
                     <a href="#managerRequestsCard">طلبات الفريق</a>
+                    <a href="/MultiRole/Manager">إدارة فريقي</a>
                     <a href="#managerDecisionsCard">سجل القرارات</a>
                 }
                 else if (currentRole == "HR")
                 {
+                    <a href="#managerRequestsCard">الموافقة النهائية</a>
+                    <a href="/MultiRole/HR">إدارة الموظفين</a>
                     if (canViewCompanyAnalytics)
                     {
                         <a href="#companyAnalytics">مؤشرات الموارد البشرية</a>
@@ -1564,8 +1989,8 @@
                 </h2>
                 <p class="text-xs text-slate-500 mt-1">
                     @(currentRole == "Employee" ? "تابع طلباتك الوظيفية واطّلع على المعاملات المنجزة." :
-                                        currentRole == "Manager" ? "متابعة طلبات الفريق، التحقق من تعارض الإجازات، والموافقة الفردية أو الجماعية." :
-                                        currentRole == "HR" ? "تحليلات استقرار الكفاءات، التقارير التنفيذية، والبلاغات السرية." :
+                                        currentRole == "Manager" ? "راجع طلبات فريقك وأحِل الطلبات المقبولة إلى الموارد البشرية." :
+                                        currentRole == "HR" ? "اعتمد الطلبات بعد موافقة المدير وتابع استقرار الموظفين." :
                                         "مراجعة تذاكر الصلاحيات والتشغيل، ومراقبة حركات النظام وسجل التدقيق.")
                 </p>
             </div>
@@ -1609,7 +2034,7 @@
                                 {
                                     <p class="text-xs text-slate-400 text-center py-4">لا توجد طلبات معلقة.</p>
                                 }
-                                @foreach (var req in Model.Where(r => r.Status == SmartHR_Platform.Models.RequestStatus.Pending))
+                                @foreach (var req in queue.Where(r => r.Status == SmartHR_Platform.Models.RequestStatus.Pending))
                                 {
                                     string cleanNotifDept = CleanUiText(req.Department, "عام");
                                     string cleanNotifDetails = CleanUiText(req.Details, "—");
@@ -1628,14 +2053,14 @@
             </div>
         </header>
 
-        @if (canViewCompanyAnalytics)
+        @if (isReview)
         {
             <section id="companyAnalytics" class="dash-kpis grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
                 <button type="button" onclick="handleStatCardFilter('All')" class="text-right panel p-5 rounded-2xl border-r-4 border-r-blue-600 transition cursor-pointer">
-                    <p class="text-xs text-slate-500 font-bold">إجمالي الطلبات الوظيفية</p>
+                    <p class="text-xs text-slate-500 font-bold">@(currentRole == "HR" ? "الطلبات المحالة من المديرين" : "إجمالي طلبات الفريق")</p>
                     <div class="flex items-end justify-between mt-2">
-                        <span class="text-2xl font-black text-slate-900">@Model.Count</span>
-                        <span class="text-[11px] text-slate-500">مقبول: <strong id="statApproved">@approvedCount</strong> | مرفوض: <strong id="statRejected">@rejectedCount</strong></span>
+                        <span class="text-2xl font-black text-slate-900">@queue.Count</span>
+                        <span class="text-[11px] text-slate-500">@acceptedLabel · <strong id="statApproved">@approvedCount</strong> | مرفوض: <strong id="statRejected">@rejectedCount</strong></span>
                     </div>
                 </button>
 
@@ -1685,6 +2110,191 @@
                 <span class="waiting">قيد المراجعة <b class="pending-counter-val">@pendingCount</b></span>
                 <span class="declined">مرفوض <b class="sumRejected">@rejectedCount</b></span>
             </section>
+        }
+        @if (isReview)
+        {
+            <div class="manager-workspace grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
+                <div id="managerRequestsCard" class="lg:col-span-8 panel p-6 rounded-2xl">
+                    <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+                        <h3 class="text-base font-extrabold text-slate-900">@(currentRole == "HR" ? "طلبات الموافقة النهائية" : "مراجعة طلبات الفريق")</h3>
+                        <input type="text" id="requestSearchInput" onkeyup="applyRequestFilters()" placeholder="🔍 بحث بالاسم أو رقم الطلب..." class="w-full sm:w-64 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-blue-600 focus:bg-white" />
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-100">
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" onclick="filterRequests('All')" class="filter-btn px-3 py-1.5 rounded-lg bg-blue-700 text-white text-xs font-bold" data-status="All">الكل</button>
+                            <button type="button" onclick="filterRequests('Pending')" class="filter-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold" data-status="Pending">قيد المراجعة</button>
+                            <button type="button" onclick="filterRequests('Approved')" class="filter-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold" data-status="Approved">@acceptedLabel</button>
+                            <button type="button" onclick="filterRequests('Rejected')" class="filter-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold" data-status="Rejected">مرفوض</button>
+                        </div>
+                        <select id="typeFilterSelect" onchange="applyRequestFilters()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-700 outline-none">
+                            <option value="All">جميع أنواع الطلبات</option>
+                            <option value="AnnualLeave">إجازات</option>
+                            <option value="SalaryAdvance">سلف</option>
+                            <option value="ExitPermission">أذونات خروج</option>
+                            <option value="SalaryRaise">زيادة راتب</option>
+                            <option value="BranchTransfer">نقل فرع</option>
+                            <option value="Resignation">استقالات</option>
+                            <option value="Complaint">شكاوى وملاحظات</option>
+                        </select>
+                    </div>
+
+                    <div class="bg-blue-50/70 border border-blue-200 p-3.5 rounded-xl mb-5 flex flex-wrap items-center justify-between gap-3">
+                        <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                            <input type="checkbox" id="selectAllPending" onchange="toggleSelectAllPending(this)" class="w-4 h-4 rounded accent-blue-700" />
+                            <span>تحديد المعلّق الظاهر (<strong id="selectedBulkCount">0</strong>)</span>
+                        </label>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input type="text" maxlength="500" id="bulkApprovalNote" placeholder="ملاحظة للموافقة الجماعية..." class="bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 outline-none" />
+                            <button type="button" onclick="executeBulkApprove()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs transition">موافقة جماعية ✓</button>
+                        </div>
+                    </div>
+
+                    <div id="requestsListContainer" class="space-y-4">
+                        <p id="reviewEmpty" class="hidden text-sm text-slate-500 p-4">لا توجد طلبات مطابقة.</p>
+                        @foreach (var req in queue)
+                        {
+                            bool isPending = req.Status == SmartHR_Platform.Models.RequestStatus.Pending;
+                            bool hasConflict = HasLeaveConflict(req);
+
+                            string cleanEmpName = CleanUiText(req.EmployeeName, "موظف");
+                            string cleanDeptName = CleanUiText(req.Department, "غير محدد");
+                            string cleanDetails = CleanUiText(req.Details, "—");
+                            string cleanNote = CleanUiText(req.ManagerNote, "");
+
+                            <div id="req-card-@req.Id"
+                                 class="request-item card-item p-5 rounded-2xl border-r-4 @(isPending ? "border-r-amber-500" : "border-r-blue-600")"
+                                 data-status="@req.Status"
+                                 data-type="@req.Type"
+                                 data-anonymous="@req.IsAnonymous.ToString().ToLower()"
+                                 data-search="@req.Id @cleanEmpName @cleanDeptName @GetTypeArabic(req.Type) @cleanDetails">
+                                @if (hasConflict)
+                                {
+                                    <div class="mb-3 bg-amber-50 border border-amber-300 text-amber-900 px-3.5 py-2 rounded-xl text-xs font-bold">⚠️ تحذير تداخل مع طلب إجازة آخر ضمن الطلبات الظاهرة.</div>
+                                }
+                                <div class="flex flex-wrap justify-between items-start gap-4">
+                                    <div class="flex-1 min-w-[240px]">
+                                        <div class="flex flex-wrap items-center gap-2 mb-2">
+                                            @if (isPending)
+                                            {
+                                                <input type="checkbox" value="@req.Id" onchange="updateBulkCount()" class="bulk-checkbox w-4 h-4 rounded accent-blue-700 cursor-pointer" />
+                                            }
+                                            <span class="text-xs font-black text-blue-700">#@req.Id</span>
+                                            <h4 class="text-sm font-extrabold text-slate-900">@cleanEmpName</h4>
+                                            <span class="text-xs text-slate-500">(@cleanDeptName — @GetTypeArabic(req.Type))</span>
+
+                                            <span id="req-status-badge-@req.Id" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold @(req.Status == SmartHR_Platform.Models.RequestStatus.Approved ? "bg-emerald-100 text-emerald-800" : req.Status == SmartHR_Platform.Models.RequestStatus.Rejected ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800")">@(req.Status == SmartHR_Platform.Models.RequestStatus.Approved ? acceptedLabel : GetStatusArabic(req.Status))</span>
+                                        </div>
+                                        <p class="text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200">@cleanDetails</p>
+                                        @if (currentRole == "HR" && isPending && !string.IsNullOrWhiteSpace(cleanNote))
+                                        {
+                                            <p class="text-xs text-slate-500 mt-2">ملاحظة المدير · @cleanNote</p>
+                                        }
+                                        @if (req.StartDate.HasValue)
+                                        {
+                                            <p class="text-xs mt-2">@req.StartDate.Value.ToString("yyyy/MM/dd") — @((req.EndDate ?? req.StartDate).Value.ToString("yyyy/MM/dd"))</p>
+                                        }
+                                        @if (req.AdvanceAmount.HasValue || req.RequestedRaiseAmount.HasValue)
+                                        {
+                                            <p class="text-xs mt-2">المبلغ المطلوب · @((req.AdvanceAmount ?? req.RequestedRaiseAmount)?.ToString("N2"))</p>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(req.ExitTime))
+                                        {
+                                            <p class="text-xs mt-2">وقت المغادرة · @req.ExitTime</p>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(req.AttachmentPath))
+                                        {
+                                            <a class="text-blue-700 text-xs" href="/Dashboard/DownloadAttachment/@req.Id">تنزيل المرفق ↓</a>
+                                        }
+                                    </div>
+                                    <div id="req-action-box-@req.Id" class="w-full md:w-72 bg-white p-3 rounded-xl border border-slate-200 space-y-2">
+                                        @if (isPending)
+                                        {
+                                            <input type="text" maxlength="500" id="note-input-@req.Id" placeholder="ملاحظة القرار (إجباري للرفض)..." class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs outline-none" />
+                                            <p id="note-error-@req.Id" class="hidden text-[11px] text-rose-600 font-bold">⚠️ يرجى إدخال سبب الرفض.</p>
+                                            <div class="grid grid-cols-2 gap-2">
+                                                <button type="button" onclick="submitManagerDecision(@req.Id, true)" class="bg-emerald-600 hover:bg-emerald-700 text-white py-1.5 rounded-lg text-xs font-bold">@(currentRole == "HR" ? "اعتماد نهائي" : "موافقة أولية")</button>
+                                                <button type="button" onclick="submitManagerDecision(@req.Id, false)" class="bg-rose-600 hover:bg-rose-700 text-white py-1.5 rounded-lg text-xs font-bold">رفض ✕</button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="text-xs space-y-1">
+                                                <p class="font-bold @(req.Status == SmartHR_Platform.Models.RequestStatus.Approved ? "text-emerald-700" : "text-rose-700")">الحالة: @(req.Status == SmartHR_Platform.Models.RequestStatus.Approved ? acceptedLabel : GetStatusArabic(req.Status))</p>
+                                                <p class="text-slate-600">@cleanNote</p>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div id="managerDecisionsCard" class="lg:col-span-4 panel p-6 rounded-2xl h-fit">
+                    <h3 class="font-bold">توزيع الطلبات</h3>
+                    <div class="c-ring" aria-hidden="true"><div><strong>@queue.Count</strong>طلب</div></div>
+                    <div class="c-legend">
+                        <span>@acceptedLabel <b class="sumDone">@approvedCount</b></span>
+                        <span>معلّق <b class="pending-counter-val">@pendingCount</b></span>
+                        <span>مرفوض <b class="sumRejected">@rejectedCount</b></span>
+                    </div>
+                    <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
+                        <h3 class="text-sm font-extrabold text-slate-900">أحدث القرارات</h3>
+                        <span class="text-[11px] bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full font-bold">مباشر</span>
+                    </div>
+                    <div id="recentDecisionsList" class="space-y-3 max-h-[560px] overflow-y-auto">
+                        @foreach (var dec in recentDecisions)
+                        {
+                            string cleanDecEmp = CleanUiText(dec.EmployeeName, "موظف");
+                            string cleanDecLabel = CleanUiText(dec.Decision, "محدث");
+                            string cleanDecNote = CleanUiText(dec.Note, "");
+                            bool isRej = cleanDecLabel.Contains("مرفوض");
+                            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs space-y-1">
+                                <div class="flex justify-between items-center">
+                                    <span class="font-extrabold text-slate-900">#@dec.RequestId — @cleanDecEmp</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold @(isRej ? "bg-rose-100 text-rose-800" : "bg-emerald-100 text-emerald-800")">@cleanDecLabel</span>
+                                </div>
+                                <p class="text-slate-600 text-[11px]">@cleanDecNote</p>
+                                <p class="text-[10px] text-slate-400 text-left">@dec.TimeText</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+            <nav class="c-short" aria-label="إجراءات سريعة">
+                @if (currentRole == "HR")
+                {
+                    <a href="/MultiRole/HR">إدارة الموظفين</a>
+                    <a href="#managerRequestsCard">مراجعة الطلبات</a>
+                    <a href="#whistleblowerSection">البلاغات السرية</a>
+                    <a href="#hrReportCard">التقرير التنفيذي</a>
+                }
+                else
+                {
+                    <a href="/MultiRole/Manager">إدارة فريقي</a>
+                    <a href="#managerRequestsCard">مراجعة الطلبات</a>
+                    <a href="#riskTeam">مخاطر المغادرة</a>
+                    <a href="#managerDecisionsCard">سجل القرارات</a>
+                }
+            </nav>
+            if (currentRole == "Manager")
+            {
+                <section id="riskTeam" class="panel p-5 mb-6">
+                    <h3 class="font-bold">حالات تستدعي المتابعة ضمن فريقي</h3>
+                    @if (highRiskEmployees.Count == 0)
+                    {
+                        <p class="text-slate-500 text-sm mt-3">لا توجد حالات مرتفعة مسجّلة لفريقك.</p>
+                    }
+                    @foreach (var person in highRiskEmployees)
+                    {
+                        <p class="text-sm mt-3">@person.EmployeeName · @person.Department</p>
+                    }
+                </section>
+            }
+        }
+        @if (canViewCompanyAnalytics && currentRole == "HR")
+        {
             <section class="dash-analytics grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
                 <div class="lg:col-span-6 panel p-5 rounded-2xl">
                     <div class="flex justify-between items-center mb-3">
@@ -1783,8 +2393,8 @@
             <section id="employeeAchievements" class="employee-achievements panel">
                 <div class="achievement-heading">
                     <div>
-                        <h3>إنجازات الموظف</h3>
-                        <p>ملخص إنجاز المعاملات الوظيفية من طلباتك المسجلة.</p>
+                        <h3>ملخص طلباتي</h3>
+                        <p>متابعة المعاملات الوظيفية المسجلة على حسابك.</p>
                     </div>
                     <a href="#employeeRequestsCard" class="achievement-link">عرض سجل طلباتي ←</a>
                 </div>
@@ -1793,7 +2403,7 @@
                     <article class="achievement-item"><span>▤</span><div><strong>@approvedTypeCount</strong><p>أنواع الطلبات المعتمدة</p></div></article>
                     <article class="achievement-item"><span>◷</span><div><strong>@Model.Count</strong><p>الطلبات المسجلة في حسابك</p></div></article>
                 </div>
-                <p class="achievement-note">لا تُعد هذه الأرقام تقييماً للأداء المهني. لا تتوفر بيانات المشاريع أو الشهادات في هذا المصدر.</p>
+                <a class="achievement-link" href="/MultiRole/Employee">عرض ملفي وإنجازاتي ←</a>
             </section>
             <section class="status-line panel" aria-label="توزيع الطلبات حسب الحالة">
                 <strong>حالة الطلبات</strong>
@@ -1804,7 +2414,7 @@
             </section>
             <div class="employee-workspace grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
                 <div id="employeeFormCard" class="lg:col-span-5 panel p-6 rounded-2xl">
-                    <h3 class="font-extrabold text-slate-900 text-base mb-4">تقديم طلب وظيفي جديد</h3>
+                    <h3 class="font-extrabold text-slate-900 text-base mb-4">تقديم طلبات الإجازات والمغادرات والسلف والخدمات الوظيفية</h3>
                     <form asp-action="SubmitRequest" method="post" enctype="multipart/form-data" class="space-y-4">
                         @Html.AntiForgeryToken()
                         <div id="empNameField">
@@ -1979,134 +2589,6 @@
         }
 
         <!-- ==================== 2. لوحة المدير المباشر ==================== -->
-        @if (currentRole == "Manager")
-        {
-            <div class="manager-workspace grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
-                <div id="managerRequestsCard" class="lg:col-span-8 panel p-6 rounded-2xl">
-                    <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
-                        <h3 class="text-base font-extrabold text-slate-900">طلبات الفريق للمراجعة واتخاذ القرار</h3>
-                        <input type="text" id="requestSearchInput" onkeyup="applyRequestFilters()" placeholder="🔍 بحث بالاسم أو رقم الطلب..." class="w-full sm:w-64 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-blue-600 focus:bg-white" />
-                    </div>
-
-                    <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-100">
-                        <div class="flex flex-wrap gap-1.5">
-                            <button type="button" onclick="filterRequests('All')" class="filter-btn px-3 py-1.5 rounded-lg bg-blue-700 text-white text-xs font-bold" data-status="All">الكل</button>
-                            <button type="button" onclick="filterRequests('Pending')" class="filter-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold" data-status="Pending">قيد المراجعة</button>
-                            <button type="button" onclick="filterRequests('Approved')" class="filter-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold" data-status="Approved">معتمد</button>
-                            <button type="button" onclick="filterRequests('Rejected')" class="filter-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold" data-status="Rejected">مرفوض</button>
-                        </div>
-                        <select id="typeFilterSelect" onchange="applyRequestFilters()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-700 outline-none">
-                            <option value="All">جميع أنواع الطلبات</option>
-                            <option value="AnnualLeave">إجازات</option>
-                            <option value="SalaryAdvance">سلف</option>
-                            <option value="ExitPermission">أذونات خروج</option>
-                            <option value="SalaryRaise">زيادة راتب</option>
-                            <option value="BranchTransfer">نقل فرع</option>
-                            <option value="Resignation">استقالات</option>
-                        </select>
-                    </div>
-
-                    <div class="bg-blue-50/70 border border-blue-200 p-3.5 rounded-xl mb-5 flex flex-wrap items-center justify-between gap-3">
-                        <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
-                            <input type="checkbox" id="selectAllPending" onchange="toggleSelectAllPending(this)" class="w-4 h-4 rounded accent-blue-700" />
-                            <span>تحديد المعلّق الظاهر (<strong id="selectedBulkCount">0</strong>)</span>
-                        </label>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <input type="text" id="bulkApprovalNote" placeholder="ملاحظة للموافقة الجماعية..." class="bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 outline-none" />
-                            <button type="button" onclick="executeBulkApprove()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1.5 rounded-lg text-xs transition">موافقة جماعية ✓</button>
-                        </div>
-                    </div>
-
-                    <div id="requestsListContainer" class="space-y-4">
-                        @foreach (var req in Model)
-                        {
-                            bool isPending = req.Status == SmartHR_Platform.Models.RequestStatus.Pending;
-                            bool hasConflict = HasLeaveConflict(req);
-                            var empHistory = allHistoryRequests.Where(x => x.EmployeeName == req.EmployeeName).ToList();
-                            int usedLeaveDays = empHistory
-                            .Where(x => x.Type == SmartHR_Platform.Models.RequestType.AnnualLeave && x.Status == SmartHR_Platform.Models.RequestStatus.Approved && x.StartDate.HasValue)
-                            .Sum(x => Math.Max(1, ((x.EndDate ?? x.StartDate)!.Value.Date - x.StartDate!.Value.Date).Days + 1));
-                            int remainingLeaveBalance = Math.Max(0, 21 - usedLeaveDays);
-                            string cleanEmpName = CleanUiText(req.EmployeeName, "موظف");
-                            string cleanDeptName = CleanUiText(req.Department, "غير محدد");
-                            string cleanDetails = CleanUiText(req.Details, "—");
-                            string cleanNote = CleanUiText(req.ManagerNote, "");
-
-                            <div id="req-card-@req.Id"
-                                 class="request-item card-item p-5 rounded-2xl border-r-4 @(isPending ? "border-r-amber-500" : "border-r-blue-600")"
-                                 data-status="@req.Status"
-                                 data-type="@req.Type"
-                                 data-anonymous="@req.IsAnonymous.ToString().ToLower()"
-                                 data-search="@req.Id @cleanEmpName @cleanDeptName @GetTypeArabic(req.Type) @cleanDetails">
-                                @if (hasConflict)
-                                {
-                                    <div class="mb-3 bg-amber-50 border border-amber-300 text-amber-900 px-3.5 py-2 rounded-xl text-xs font-bold">⚠️ تحذير تعارض إجازات مع زميل آخر في نفس التاريخ.</div>
-                                }
-                                <div class="flex flex-wrap justify-between items-start gap-4">
-                                    <div class="flex-1 min-w-[240px]">
-                                        <div class="flex flex-wrap items-center gap-2 mb-2">
-                                            @if (isPending)
-                                            {
-                                                <input type="checkbox" value="@req.Id" onchange="updateBulkCount()" class="bulk-checkbox w-4 h-4 rounded accent-blue-700 cursor-pointer" />
-                                            }
-                                            <span class="text-xs font-black text-blue-700">#@req.Id</span>
-                                            <h4 class="text-sm font-extrabold text-slate-900">@cleanEmpName</h4>
-                                            <span class="text-xs text-slate-500">(@cleanDeptName — @GetTypeArabic(req.Type))</span>
-                                            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">رصيد الإجازات: @remainingLeaveBalance يوم</span>
-                                            <span id="req-status-badge-@req.Id" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold @(req.Status == SmartHR_Platform.Models.RequestStatus.Approved ? "bg-emerald-100 text-emerald-800" : req.Status == SmartHR_Platform.Models.RequestStatus.Rejected ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800")">@GetStatusArabic(req.Status)</span>
-                                        </div>
-                                        <p class="text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200">@cleanDetails</p>
-                                    </div>
-                                    <div id="req-action-box-@req.Id" class="w-full md:w-72 bg-white p-3 rounded-xl border border-slate-200 space-y-2">
-                                        @if (isPending)
-                                        {
-                                            <input type="text" id="note-input-@req.Id" placeholder="ملاحظة القرار (إجباري للرفض)..." class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs outline-none" />
-                                            <p id="note-error-@req.Id" class="hidden text-[11px] text-rose-600 font-bold">⚠️ يرجى إدخال سبب الرفض.</p>
-                                            <div class="grid grid-cols-2 gap-2">
-                                                <button type="button" onclick="submitManagerDecision(@req.Id, true)" class="bg-emerald-600 hover:bg-emerald-700 text-white py-1.5 rounded-lg text-xs font-bold">قبول ✓</button>
-                                                <button type="button" onclick="submitManagerDecision(@req.Id, false)" class="bg-rose-600 hover:bg-rose-700 text-white py-1.5 rounded-lg text-xs font-bold">رفض ✕</button>
-                                            </div>
-                                        }
-                                        else
-                                        {
-                                            <div class="text-xs space-y-1">
-                                                <p class="font-bold @(req.Status == SmartHR_Platform.Models.RequestStatus.Approved ? "text-emerald-700" : "text-rose-700")">الحالة: @GetStatusArabic(req.Status)</p>
-                                                <p class="text-slate-600">@cleanNote</p>
-                                            </div>
-                                        }
-                                    </div>
-                                </div>
-                            </div>
-                        }
-                    </div>
-                </div>
-
-                <div id="managerDecisionsCard" class="lg:col-span-4 panel p-6 rounded-2xl h-fit">
-                    <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
-                        <h3 class="text-sm font-extrabold text-slate-900">سجل قرارات طلبات الفريق</h3>
-                        <span class="text-[11px] bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full font-bold">مباشر</span>
-                    </div>
-                    <div id="recentDecisionsList" class="space-y-3 max-h-[560px] overflow-y-auto">
-                        @foreach (var dec in recentDecisions)
-                        {
-                            string cleanDecEmp = CleanUiText(dec.EmployeeName, "موظف");
-                            string cleanDecLabel = CleanUiText(dec.Decision, "محدث");
-                            string cleanDecNote = CleanUiText(dec.Note, "");
-                            bool isRej = cleanDecLabel.Contains("مرفوض");
-                            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs space-y-1">
-                                <div class="flex justify-between items-center">
-                                    <span class="font-extrabold text-slate-900">#@dec.RequestId — @cleanDecEmp</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold @(isRej ? "bg-rose-100 text-rose-800" : "bg-emerald-100 text-emerald-800")">@cleanDecLabel</span>
-                                </div>
-                                <p class="text-slate-600 text-[11px]">@cleanDecNote</p>
-                                <p class="text-[10px] text-slate-400 text-left">@dec.TimeText</p>
-                            </div>
-                        }
-                    </div>
-                </div>
-            </div>
-        }
-
         <!-- ==================== 3. الموارد البشرية ==================== -->
         @if (currentRole == "HR")
         {
@@ -2132,8 +2614,13 @@
                                     <span class="text-[11px] text-slate-500">@whistle.CreatedAt.ToString("yyyy-MM-dd HH:mm")</span>
                                 </div>
                                 <p class="text-xs text-slate-800">@CleanUiText(whistle.Details, "—")</p>
+                                @if (!string.IsNullOrEmpty(whistle.AttachmentPath))
+                                {
+                                    <a class="text-sm text-blue-700" href="/Dashboard/DownloadAttachment/@whistle.Id">تنزيل المرفق ↓</a>
+                                }
                             </div>
                         }
+
                     </div>
                 </div>
             </div>
@@ -2422,8 +2909,31 @@
     </aside>
 
     <script>
-        let currentStatusFilter = '@initialStatusFilter';
-        const activeRoleForUtility = '@currentRole';
+        function safeText(value) {
+            const el = document.createElement('span');
+            el.textContent = String(value ?? '');
+            return el.innerHTML;
+        }
+        async function requestSafe(url, options) {
+            try { return await fetch(url, options); }
+            catch { return {ok:false}; }
+        }
+        async function readResult(res) {
+            if (res.redirected) { location.assign('/Dashboard/Login'); return {success:false}; }
+            if (!res.ok) return {success:false,message:'تعذر تنفيذ العملية. حدّث الصفحة وتحقق من صلاحيتك.'};
+            return res.json().catch(()=>({success:false,message:'تعذر قراءة الرد.'}));
+        }
+        function drawRing(done, pending, rejected) {
+            const ring = document.querySelector('.c-ring');
+            if (!ring) return;
+            const total = done + pending + rejected;
+            ring.style.setProperty('--done', (360 * done / (total || 1)) + 'deg');
+            ring.style.setProperty('--pending', (360 * (done + pending) / (total || 1)) + 'deg');
+            if (!total) ring.style.background = 'var(--line)';
+            ring.querySelector('strong').textContent = total;
+        }
+        let currentStatusFilter = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(initialStatusFilter));
+        const activeRoleForUtility = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(currentRole));
         let toastTimer = undefined;
 
         function scrollToAdminSection(sectionId) {
@@ -2455,7 +2965,7 @@
             const row = document.createElement('tr');
             row.className = 'audit-row hover:bg-slate-50';
             row.setAttribute('data-search', `${actionText} ${performedBy} ${detailsText}`);
-            row.innerHTML = `<td class="py-3 px-4 font-extrabold text-blue-700">#${nextId}</td><td class="py-3 px-4 text-slate-900 font-bold">${actionText}</td><td class="py-3 px-4 text-slate-700">${performedBy}</td><td class="py-3 px-4 text-slate-600">${detailsText}</td><td class="py-3 px-4 text-slate-400">${timeText}</td>`;
+            row.innerHTML = `<td class="py-3 px-4 font-extrabold text-blue-700">#${safeText(nextId)}</td><td class="py-3 px-4 text-slate-900 font-bold">${safeText(actionText)}</td><td class="py-3 px-4 text-slate-700">${safeText(performedBy)}</td><td class="py-3 px-4 text-slate-600">${safeText(detailsText)}</td><td class="py-3 px-4 text-slate-400">${safeText(timeText)}</td>`;
             body.prepend(row);
         }
 
@@ -2477,12 +2987,12 @@
             body.append('reason', reasonVal);
             body.append('__RequestVerificationToken', getAntiForgeryToken());
 
-            const res = await fetch('/Dashboard/DecideSupportTicket', {
+            const res = await requestSafe('/Dashboard/DecideSupportTicket', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'RequestVerificationToken': getAntiForgeryToken() },
                 body: body.toString()
             });
-            const data = await res.json();
+            const data = await readResult(res);
             if (!data.success || !data.ticket) {
                 showLiveToast(data.message || 'تعذر حفظ قرار التذكرة.', true);
                 return;
@@ -2515,6 +3025,7 @@
         }
 
         function syncCounters(pending, approved, rejected) {
+            drawRing(approved,pending,rejected);
             document.querySelectorAll('.sumDone').forEach(el => el.textContent = String(approved));
             document.querySelectorAll('.sumRejected').forEach(el => el.textContent = String(rejected));
             document.querySelectorAll('.pending-counter-val').forEach((el) => { if (el instanceof HTMLElement) el.innerText = String(pending); });
@@ -2533,7 +3044,7 @@
             if (!list) return;
             const isRej = String(decisionLabel).includes('مرفوض');
             const badgeClass = isRej ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800';
-            list.insertAdjacentHTML('afterbegin', `<div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1"><div class="flex justify-between items-center"><span class="font-extrabold text-slate-900">#${reqId} — ${empName}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${decisionLabel}</span></div><p class="text-slate-600 text-[11px]">${note}</p><p class="text-[10px] text-slate-400 text-left">${timeText}</p></div>`);
+            list.insertAdjacentHTML('afterbegin', `<div class="bg-slate-50 p-3.5 rounded-xl border border-blue-200 text-xs space-y-1"><div class="flex justify-between items-center"><span class="font-extrabold text-slate-900">#${safeText(reqId)} — ${safeText(empName)}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${safeText(badgeClass)}">${safeText(decisionLabel)}</span></div><p class="text-slate-600 text-[11px]">${safeText(note)}</p><p class="text-[10px] text-slate-400 text-left">${safeText(timeText)}</p></div>`);
         }
 
         async function submitManagerDecision(id, isApproved) {
@@ -2553,12 +3064,12 @@
             formData.append('managerNote', noteVal);
             formData.append('__RequestVerificationToken', getAntiForgeryToken());
 
-            const res = await fetch('/Dashboard/DecideRequest', {
+            const res = await requestSafe('/Dashboard/DecideRequest', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', 'RequestVerificationToken': getAntiForgeryToken() },
                 body: formData.toString()
             });
-            const data = await res.json();
+            const data = await readResult(res);
             if (!data.success) {
                 showLiveToast(data.message || 'تعذر تنفيذ القرار.', true);
                 return;
@@ -2573,11 +3084,11 @@
             }
             const badge = document.getElementById('req-status-badge-' + id);
             if (badge instanceof HTMLElement) {
-                badge.innerText = data.status;
+                badge.innerText = data.decisionLabel;
                 badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold ' + (isApproved ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800');
             }
             const actionBox = document.getElementById('req-action-box-' + id);
-            if (actionBox) actionBox.innerHTML = `<div class="text-xs space-y-1"><p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${data.status}</p><p class="text-slate-600">${data.note}</p></div>`;
+            if (actionBox) actionBox.innerHTML = `<div class="text-xs space-y-1"><p class="font-bold ${isApproved ? 'text-emerald-700' : 'text-rose-700'}">الحالة: ${safeText(data.decisionLabel)}</p><p class="text-slate-600">${safeText(data.note)}</p></div>`;
             document.getElementById('notif-item-' + id)?.remove();
             updateBulkCount();
             applyRequestFilters();
@@ -2601,34 +3112,35 @@
         }
 
         async function executeBulkApprove() {
-            const ids = Array.from(document.querySelectorAll('.bulk-checkbox:checked'))
+            const ids = Array.from(document.querySelectorAll('.bulk-checkbox:checked')).filter(cb => cb.closest('.request-item')?.style.display !== 'none')
                 .map((cb) => (cb instanceof HTMLInputElement ? parseInt(cb.value, 10) : NaN))
                 .filter((n) => !Number.isNaN(n));
             if (!ids.length) {
                 showLiveToast('يرجى تحديد طلب واحد أو أكثر.', true);
                 return;
             }
+            if(ids.length > 100 || !confirm('تأكيد الموافقة على ' + ids.length + ' طلب؟')) { if(ids.length>100) showLiveToast('الحد الأقصى ١٠٠ طلب.',true); return; }
             const noteEl = document.getElementById('bulkApprovalNote');
             const note = noteEl instanceof HTMLInputElement ? noteEl.value : '';
-            const res = await fetch('/Dashboard/BulkApprove', {
+            const res = await requestSafe('/Dashboard/BulkApprove', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': getAntiForgeryToken() },
                 body: JSON.stringify({ ids, note })
             });
-            const data = await res.json();
+            const data = await readResult(res);
             if (!data.success) {
                 showLiveToast(data.message || 'فشلت الموافقة الجماعية.', true);
                 return;
             }
             syncCounters(data.pendingCount, data.approvedCount, data.rejectedCount);
             (Array.isArray(data.updated) ? data.updated : []).forEach((item) => {
-                prependRecentDecision(item.id, item.employeeName, 'مقبول (جماعي)', item.note, item.timeText);
+                prependRecentDecision(item.id, item.employeeName, item.decisionLabel, item.note, item.timeText);
                 const card = document.getElementById('req-card-' + item.id);
                 if (card) { card.setAttribute('data-status', 'Approved'); card.querySelector('.bulk-checkbox')?.remove(); }
                 const badge = document.getElementById('req-status-badge-' + item.id);
-                if (badge instanceof HTMLElement) { badge.innerText = 'Approved'; badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800'; }
+                if (badge instanceof HTMLElement) { badge.innerText = item.decisionLabel; badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800'; }
                 const actionBox = document.getElementById('req-action-box-' + item.id);
-                if (actionBox) actionBox.innerHTML = `<div class="text-xs"><p class="font-bold text-emerald-700">الحالة: Approved</p><p class="text-slate-600">${item.note}</p></div>`;
+                if (actionBox) actionBox.innerHTML = `<div class="text-xs"><p class="font-bold text-emerald-700">الحالة: ${safeText(item.decisionLabel)}</p><p class="text-slate-600">${safeText(item.note)}</p></div>`;
                 document.getElementById('notif-item-' + item.id)?.remove();
             });
             const masterCb = document.getElementById('selectAllPending');
@@ -2715,19 +3227,16 @@
         function closeEditModal() { document.getElementById('editModal')?.classList.add('hidden'); }
 
         function handleStatCardFilter(status) {
-            if (activeRoleForUtility === 'Manager') {
-                filterRequests(status);
-                document.getElementById('managerRequestsCard')?.scrollIntoView({block:'start'});
+            if(status === 'Anonymous'){
+                document.getElementById('whistleblowerSection')?.scrollIntoView({block:'start'});
                 return;
             }
-            if (activeRoleForUtility === 'HR' && (status === 'All' || status === 'Pending')) {
-                document.querySelector('.status-line')?.scrollIntoView({block:'center'});
-                document.querySelector('.status-line')?.animate?.([{boxShadow:'0 0 0 3px #9463cd'}, {boxShadow:'none'}], matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1000);
-            }
-            if (activeRoleForUtility === 'HR' && status === 'Anonymous') document.getElementById('whistleblowerSection')?.scrollIntoView({ behavior: 'auto' });
+            filterRequests(status);
+            document.getElementById('managerRequestsCard')?.scrollIntoView({block:'start'});
         }
 
         function handleRiskCardFilter(riskLevel) {
+            if (activeRoleForUtility === 'Manager') {document.getElementById('riskTeam')?.scrollIntoView({block:'start'});return;}
             document.getElementById('priorityCasesCard')?.scrollIntoView({ behavior: 'auto', block: 'start' });
             document.querySelectorAll('.priority-item').forEach((el) => {
                 if (!(el instanceof HTMLElement)) return;
@@ -2757,7 +3266,12 @@
                     && (selectedType === 'All' || type === selectedType)
                     && (!query || search.includes(query));
                 item.style.display = ok ? 'block' : 'none';
+                if (!ok) { const cb=item.querySelector('.bulk-checkbox'); if(cb) cb.checked=false; }
             });
+            document.getElementById('reviewEmpty')?.classList.toggle('hidden', [...document.querySelectorAll('.request-item')].some(el=>el.style.display!=='none'));
+            const master=document.getElementById('selectAllPending');
+            if(master) master.checked=false;
+            updateBulkCount();
         }
 
         function filterAuditLogs() {
@@ -2801,15 +3315,15 @@
             body.append('category', category); body.append('priority', priority); body.append('description', description);
             body.append('__RequestVerificationToken', getAntiForgeryToken());
 
-            const res = await fetch('/Dashboard/SubmitSupportTicket', {
+            const res = await requestSafe('/Dashboard/SubmitSupportTicket', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'RequestVerificationToken': getAntiForgeryToken() },
                 body: body.toString()
             });
-            const data = await res.json();
+            const data = await readResult(res);
             if (!data.success) { showLiveToast(data.message || 'تعذر فتح التذكرة.', true); return; }
             const t = data.ticket;
-            document.getElementById('ticketsListContainer')?.insertAdjacentHTML('afterbegin', `<div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1"><div class="flex justify-between"><span class="font-extrabold text-blue-700">${t.ticketNo} — ${t.category}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${t.status}</span></div><p class="text-slate-700 text-[11px]">${t.summary}</p></div>`);
+            document.getElementById('ticketsListContainer')?.insertAdjacentHTML('afterbegin', `<div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1"><div class="flex justify-between"><span class="font-extrabold text-blue-700">${safeText(t.ticketNo)} — ${safeText(t.category)}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${safeText(t.status)}</span></div><p class="text-slate-700 text-[11px]">${safeText(t.summary)}</p></div>`);
             if (!overrideDesc && descEl instanceof HTMLTextAreaElement) descEl.value = '';
             showLiveToast(`تم فتح التذكرة ${t.ticketNo}.`);
         }
@@ -2822,10 +3336,10 @@
             lastAssistantQuestion = prompt;
             if (!presetPrompt && input instanceof HTMLInputElement) input.value = '';
             const chatBox = document.getElementById('assistantChatBox');
-            chatBox?.insertAdjacentHTML('beforeend', `<div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${prompt}</div>`);
+            chatBox?.insertAdjacentHTML('beforeend', `<div class="bg-blue-700 text-white rounded-xl p-2.5 text-[11px] mr-6">${safeText(prompt)}</div>`);
             const reply = `دورك الحالي (${activeRoleForUtility}) محمي بالعزل. يمكنك إرسال طلب وظيفي أو مراجعة السجل حسب صلاحياتك.`;
             lastAssistantReply = reply;
-            chatBox?.insertAdjacentHTML('beforeend', `<div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6">${reply}</div>`);
+            chatBox?.insertAdjacentHTML('beforeend', `<div class="bg-white border border-slate-200 text-slate-800 rounded-xl p-2.5 text-[11px] ml-6">${safeText(reply)}</div>`);
         }
         function copyLastAssistantReply() { if (!lastAssistantReply) return; navigator.clipboard?.writeText(lastAssistantReply); showLiveToast('تم نسخ الرد.'); }
         function escalateAssistantToTicket() { switchUtilityTab('helpdesk'); createHelpdeskTicket('نظام الموارد البشرية', 'متوسطة', `محول من المساعد: ${lastAssistantQuestion || 'متابعة'}`); }
@@ -2848,8 +3362,9 @@
         }
         function clearOldCenterAlerts() { document.querySelectorAll('.calert-item[data-old="true"]').forEach((el) => el.remove()); showLiveToast('تم مسح القديم.'); }
 
-        const NOTES_STORAGE_KEY = 'smarthr_quick_notes_v1';
-        const DRAFT_STORAGE_KEY = 'smarthr_quick_note_draft_v1';
+        const noteOwner = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Context.Session.GetString("SmartHR_Identifier") ?? "guest"));
+        const NOTES_STORAGE_KEY = 'smarthr_quick_notes_v2_' + noteOwner;
+        const DRAFT_STORAGE_KEY = 'smarthr_quick_note_draft_v2_' + noteOwner;
         function autoSaveDraftNote() { localStorage.setItem(DRAFT_STORAGE_KEY, document.getElementById('quickNoteInput')?.value || ''); }
         function getSavedNotes() { try { return JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || '[]'); } catch { return []; } }
         function saveNotesArray(arr) { localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(arr)); }
@@ -2871,7 +3386,7 @@
             const container = document.getElementById('savedNotesList');
             if (!container) return;
             const notes = getSavedNotes().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
-            container.innerHTML = notes.length ? notes.map((n) => `<div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2"><p class="text-[11px] text-slate-800">${n.text}</p><div class="flex gap-2 text-[10px] font-bold"><button type="button" onclick="togglePinNote(${n.id})" class="text-amber-700">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button><button type="button" onclick="deleteQuickNote(${n.id})" class="text-rose-600">حذف</button><button type="button" onclick="convertNoteToTicket(${n.id})" class="text-blue-700">تحويل لتذكرة</button></div></div>`).join('') : '<p class="text-[11px] text-slate-400 text-center py-4">لا توجد ملاحظات محفوظة.</p>';
+            container.innerHTML = notes.length ? notes.map((n) => `<div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2"><p class="text-[11px] text-slate-800">${safeText(n.text)}</p><div class="flex gap-2 text-[10px] font-bold"><button type="button" onclick="togglePinNote(${Number(n.id)})" class="text-amber-700">${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button><button type="button" onclick="deleteQuickNote(${Number(n.id)})" class="text-rose-600">حذف</button><button type="button" onclick="convertNoteToTicket(${Number(n.id)})" class="text-blue-700">تحويل لتذكرة</button></div></div>`).join('') : '<p class="text-[11px] text-slate-400 text-center py-4">لا توجد ملاحظات محفوظة.</p>';
         }
 
         const employeeSearch = document.getElementById('employeeRequestSearch');
@@ -2887,6 +3402,10 @@
             document.getElementById('employeeSearchEmpty')?.classList.toggle('hidden', !query || matches > 0);
         });
 
+        if (['HR','Manager'].includes(activeRoleForUtility)) {
+            drawRing(@approvedCount, @pendingCount, @rejectedCount);
+            filterRequests(currentStatusFilter);
+        }
         handleRequestTypeChange();
     </script>
     <script>

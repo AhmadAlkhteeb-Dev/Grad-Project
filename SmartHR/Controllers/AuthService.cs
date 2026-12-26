@@ -1,11 +1,15 @@
-﻿using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
-using SmartHR.Data;
-using SmartHR.Models;
-using SmartHR_Platform.Models;
+﻿#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
+using SmartHR.Controllers;
+using SmartHR.Data;
+using SmartHR_Platform.Models;
 using DbEmployee = SmartHR.Models.Employee;
 
 namespace SmartHR_Platform.Controllers
@@ -16,226 +20,98 @@ namespace SmartHR_Platform.Controllers
         IReadOnlyList<AuthenticatedUserSession> GetDemoAccounts();
     }
 
-    public class AuthService : IAuthService
+    public sealed class AuthService : IAuthService
     {
         private readonly AppDbContext _dbContext;
-        private readonly PasswordHasher<DbEmployee> _passwordHasher = new();
+        private readonly bool _development;
+        private readonly PasswordHasher<DbEmployee> _hasher = new();
 
-        // الحسابات الأربعة الأساسية حسب الأدوار
-        private static readonly List<AuthenticatedUserSession> _demoUsers = new()
-        {
-            new AuthenticatedUserSession
-            {
-                Identifier = "EMP-001",
-                DisplayName = "أحمد الخطيب",
-                Role = "Admin",
-                Department = "IT & Security"
-            },
-            new AuthenticatedUserSession
-            {
-                Identifier = "EMP-002",
-                DisplayName = "سارة العلي",
-                Role = "HR",
-                Department = "Human Resources"
-            },
-            new AuthenticatedUserSession
-            {
-                Identifier = "EMP-003",
-                DisplayName = "خالد المنصور",
-                Role = "Manager",
-                Department = "Sales"
-            },
-            new AuthenticatedUserSession
-            {
-                Identifier = "EMP-004",
-                DisplayName = "عمر الخطيب",
-                Role = "Employee",
-                Department = "Sales"
-            }
-        };
-
-        // كلمات مرور افتراضية للحسابات الأربعة عند استخدام الوضع التجريبي
-        private static readonly Dictionary<string, string> _demoPasswords = new(StringComparer.OrdinalIgnoreCase)
-        {
-            { "EMP-001", "123456" },
-            { "EMP-002", "123456" },
-            { "EMP-003", "123456" },
-            { "EMP-004", "123456" }
-        };
-
-        public AuthService(AppDbContext dbContext)
+        public AuthService(AppDbContext dbContext, IHostEnvironment? environment = null)
         {
             _dbContext = dbContext;
+            _development = environment?.IsDevelopment() == true;
         }
 
-        private static string CleanDisplayName(string? rawName, string fallbackName)
-        {
-            if (string.IsNullOrWhiteSpace(rawName))
-                return fallbackName;
-
-            var cleanedChars = rawName
-                .Where(c =>
-                    !char.IsControl(c) &&
-                    c != '\uFFFD' &&
-                    (char.IsLetterOrDigit(c) || char.IsWhiteSpace(c)))
-                .ToArray();
-
-            var cleaned = string.Join(" ", new string(cleanedChars)
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries));
-
-            bool hasCorruptedGlyphs = cleaned.Any(c =>
-                !char.IsWhiteSpace(c) &&
-                !char.IsDigit(c) &&
-                !((c >= '\u0600' && c <= '\u06FF') ||
-                  (c >= '\u0750' && c <= '\u077F') ||
-                  (c >= '\u08A0' && c <= '\u08FF') ||
-                  (c >= 'A' && c <= 'Z') ||
-                  (c >= 'a' && c <= 'z')));
-
-            if (string.IsNullOrWhiteSpace(cleaned) || hasCorruptedGlyphs)
-                return fallbackName;
-
-            return cleaned;
-        }
-
-        private static string GetFallbackNameByRoleOrCode(string? role, string? code)
-        {
-            var normalizedCode = (code ?? string.Empty).Trim().ToUpperInvariant();
-            if (normalizedCode == "EMP-001") return "أحمد الخطيب";
-            if (normalizedCode == "EMP-002") return "سارة العلي";
-            if (normalizedCode == "EMP-003") return "خالد المنصور";
-            if (normalizedCode == "EMP-004") return "عمر الخطيب";
-
-            return (role ?? string.Empty).Trim().ToLowerInvariant() switch
-            {
-                "admin" or "administrator" or "مدير النظام" => "مدير النظام",
-                "hr" or "human resources" or "موارد بشرية" => "مسؤول الموارد البشرية",
-                "manager" or "مدير" or "مدير مباشر" => "المدير المباشر",
-                _ => "موظف"
-            };
-        }
-
-        private string NormalizeRole(string? role)
-        {
-            if (string.IsNullOrWhiteSpace(role))
-                return "Employee";
-
-            return role.Trim().ToLowerInvariant() switch
-            {
-                "admin" or "administrator" or "مدير النظام" => "Admin",
-                "hr" or "human resources" or "موارد بشرية" => "HR",
-                "manager" or "مدير" or "مدير مباشر" => "Manager",
-                _ => "Employee"
-            };
-        }
-
-        private bool IsValidPassword(DbEmployee employee, string providedPassword)
-        {
-            if (string.IsNullOrWhiteSpace(employee.PasswordHash))
-                return false;
-
-            if (employee.PasswordHash.StartsWith("HASH_", StringComparison.OrdinalIgnoreCase))
-            {
-                var expectedDevPass = employee.PasswordHash["HASH_".Length..];
-                return providedPassword == expectedDevPass || providedPassword == employee.PasswordHash;
-            }
-
-            var result = _passwordHasher.VerifyHashedPassword(employee, employee.PasswordHash, providedPassword);
-            return result is PasswordVerificationResult.Success or PasswordVerificationResult.SuccessRehashNeeded;
-        }
+        // تبقى الدالة للتوافق مع الواجهات السابقة دون عرض حسابات الموظفين.
+        public IReadOnlyList<AuthenticatedUserSession> GetDemoAccounts()
+            => Array.Empty<AuthenticatedUserSession>();
 
         public AuthenticatedUserSession? Authenticate(string identifier, string password)
         {
             if (string.IsNullOrWhiteSpace(identifier) || string.IsNullOrWhiteSpace(password))
                 return null;
 
-            var normalizedId = identifier.Trim();
+            string login = identifier.Trim();
+            if (login.Length > 150) return null;
 
-            var dbEmployee = _dbContext.Employees
+            // افحص الالتباس قبل فحص حالة الحساب، حتى لا يختار النظام شخصاً آخر.
+            string key = login.ToLowerInvariant();
+            var matches = _dbContext.Employees
                 .AsNoTracking()
                 .Include(e => e.Department)
-                .FirstOrDefault(e =>
-                    e.Status == "Active" &&
-                    (e.EmployeeCode.ToLower() == normalizedId.ToLower() ||
-                     e.Email.ToLower() == normalizedId.ToLower() ||
-                     e.FullName.ToLower() == normalizedId.ToLower()));
+                .Where(e => e.EmployeeCode.ToLower() == key ||
+                            e.Email.ToLower() == key ||
+                            e.FullName.ToLower() == key)
+                .Take(2)
+                .ToList();
 
-            if (dbEmployee != null)
+            if (matches.Count != 1) return null;
+
+            var employee = matches[0];
+            if (employee.Status != "Active" ||
+                string.IsNullOrWhiteSpace(employee.EmployeeCode) ||
+                string.IsNullOrWhiteSpace(employee.FullName))
+                return null;
+
+            // تطابق قواعد التحقق في DashboardService.BindSession.
+            if (!string.Equals(employee.EmployeeCode, login, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(employee.Email, login, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(employee.FullName, login, StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            string role = MultiRoles.Key(employee.Role);
+            if (string.IsNullOrEmpty(role) || !VerifyPassword(employee, password))
+                return null;
+
+            return new AuthenticatedUserSession
             {
-                if (!IsValidPassword(dbEmployee, password))
-                    return null;
-
-                var safeName = CleanDisplayName(
-                    dbEmployee.FullName,
-                    GetFallbackNameByRoleOrCode(dbEmployee.Role, dbEmployee.EmployeeCode)
-                );
-
-                return new AuthenticatedUserSession
-                {
-                    Identifier = dbEmployee.EmployeeCode,
-                    DisplayName = safeName,
-                    Role = NormalizeRole(dbEmployee.Role),
-                    Department = CleanDisplayName(dbEmployee.Department?.DepartmentName, "General")
-                };
-            }
-
-            var demoUser = _demoUsers.FirstOrDefault(u =>
-                u.Identifier.Equals(normalizedId, StringComparison.OrdinalIgnoreCase) ||
-                u.DisplayName.Equals(normalizedId, StringComparison.OrdinalIgnoreCase));
-
-            if (demoUser != null &&
-                _demoPasswords.TryGetValue(demoUser.Identifier, out var expectedPass) &&
-                password == expectedPass)
-            {
-                var safeName = CleanDisplayName(
-                    demoUser.DisplayName,
-                    GetFallbackNameByRoleOrCode(demoUser.Role, demoUser.Identifier)
-                );
-
-                return new AuthenticatedUserSession
-                {
-                    Identifier = demoUser.Identifier,
-                    DisplayName = safeName,
-                    Role = NormalizeRole(demoUser.Role),
-                    Department = CleanDisplayName(demoUser.Department, "General")
-                };
-            }
-
-            return null;
+                Identifier = employee.EmployeeCode,
+                DisplayName = employee.FullName.Trim(),
+                Role = role,
+                Department = employee.Department?.DepartmentName?.Trim() ?? "غير محدد"
+            };
         }
 
-        public IReadOnlyList<AuthenticatedUserSession> GetDemoAccounts()
+        private bool VerifyPassword(DbEmployee employee, string password)
         {
-            var dbAccounts = _dbContext.Employees
-                .AsNoTracking()
-                .Include(e => e.Department)
-                .Where(e => e.Status == "Active")
-                .OrderBy(e => e.EmployeeId)
-                .Select(e => new AuthenticatedUserSession
-                {
-                    Identifier = e.EmployeeCode,
-                    DisplayName = e.FullName,
-                    Role = e.Role,
-                    Department = e.Department != null ? e.Department.DepartmentName : "General"
-                })
-                .ToList();
+            string? stored = employee.PasswordHash;
+            if (string.IsNullOrWhiteSpace(stored)) return false;
 
-            var sourceAccounts = dbAccounts.Count > 0 ? dbAccounts : _demoUsers;
+            // توافق مؤقت مع بيانات التطوير المحلية فقط. لا تُقبل القيمة المخزنة كاملة.
+            const string legacyPrefix = "HASH_";
+            if (stored.StartsWith(legacyPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!_development || stored.Length <= legacyPrefix.Length) return false;
+                string expected = stored[legacyPrefix.Length..];
+                return CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(password));
+            }
 
-            return sourceAccounts
-                .Select(a =>
-                {
-                    var normalizedRole = NormalizeRole(a.Role);
-                    return new AuthenticatedUserSession
-                    {
-                        Identifier = a.Identifier,
-                        DisplayName = CleanDisplayName(a.DisplayName, GetFallbackNameByRoleOrCode(normalizedRole, a.Identifier)),
-                        Role = normalizedRole,
-                        Department = CleanDisplayName(a.Department, "General")
-                    };
-                })
-                .Take(4)
-                .ToList();
+            try
+            {
+                var result = _hasher.VerifyHashedPassword(employee, stored, password);
+                return result is PasswordVerificationResult.Success
+                    or PasswordVerificationResult.SuccessRehashNeeded;
+            }
+            catch (FormatException)
+            {
+                // قيمة تالفة في قاعدة البيانات، يرفض النظام الدخول.
+                return false;
+            }
+            catch (CryptographicException)
+            {
+                return false;
+            }
         }
     }
 }

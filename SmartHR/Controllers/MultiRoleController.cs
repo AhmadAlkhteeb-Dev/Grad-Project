@@ -7,6 +7,17 @@ using Microsoft.EntityFrameworkCore;
 using SmartHR.Data;
 using SmartHR_Platform.Models;
 
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.IO;
+using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using DbEmployee = SmartHR.Models.Employee;
+using DbRequest = SmartHR.Models.EmployeeRequest;
+using IDashboardService = SmartHR_Platform.Controllers.IDashboardService;
+
 namespace SmartHR.Controllers
 {
     public interface IMultiRoleService
@@ -30,7 +41,7 @@ namespace SmartHR.Controllers
         {
             if (manager == "Rejected" || hr == "Rejected") return "مرفوض";
             if (manager == "Approved" && hr == "Approved") return "مقبول";
-            return "قيد المراجعة";
+            return manager == "Approved" ? "بانتظار قرار الموارد البشرية" : "بانتظار مراجعة المدير";
         }
 
         public EmployeeDashboardViewModel? BuildEmployeeDashboard(string employeeCode)
@@ -38,7 +49,7 @@ namespace SmartHR.Controllers
             var employee = _db.Employees.AsNoTracking()
                 .Include(e => e.Department)
                 .SingleOrDefault(e => e.EmployeeCode == employeeCode && e.Status == "Active");
-            if (employee == null) return null;
+            if (employee == null || MultiRoles.Key(employee.Role) is not ("Employee" or "Admin")) return null;
 
             var requests = _db.EmployeeRequests.AsNoTracking()
                 .Where(r => r.EmployeeId == employee.EmployeeId && r.RequestType != "AnonymousReport")
@@ -61,16 +72,16 @@ namespace SmartHR.Controllers
         {
             var manager = _db.Employees.AsNoTracking()
                 .SingleOrDefault(e => e.EmployeeCode == employeeCode && e.Status == "Active");
-            if (manager == null) return null;
+            if (manager == null || MultiRoles.Key(manager.Role) is not ("Manager" or "Admin")) return null;
 
             var team = _db.Employees.AsNoTracking()
-                .Where(e => e.ManagerId == manager.EmployeeId && e.Status == "Active");
+                .Where(e => e.ManagerId == manager.EmployeeId && e.EmployeeId != manager.EmployeeId && e.Status == "Active");
 
             var pending = (from r in _db.EmployeeRequests.AsNoTracking()
                            from e in team
                            where r.EmployeeId == e.EmployeeId
                               && r.RequestType != "AnonymousReport"
-                              && r.ManagerStatus == "Pending" && r.HRStatus != "Rejected"
+                              && r.ManagerStatus == "Pending" && r.HRStatus == "Pending"
                            orderby r.CreatedAt descending
                            select new
                            {
@@ -93,7 +104,7 @@ namespace SmartHR.Controllers
         public HrDashboardViewModel BuildHrDashboard()
         {
             var predictions = _db.AttritionPredictions.AsNoTracking()
-                .Where(p => p.IsLatest)
+                .Where(p => p.IsLatest && _db.Employees.Any(e => e.EmployeeId == p.EmployeeId && e.Status == "Active"))
                 .Select(p => new { p.RiskLevel, p.RiskProbability }).ToList();
 
             return new HrDashboardViewModel
@@ -104,7 +115,7 @@ namespace SmartHR.Controllers
                 // Existing demo estimates from the original view model mapping.
                 TotalTurnoverCost = 3000000m,
                 CompanyStabilityIndex = predictions.Count == 0 ? 88.0 :
-                    Math.Round(100.0 - predictions.Average(p => (double)p.RiskProbability), 1)
+                    Math.Round(100.0 - predictions.Average(p => Math.Clamp((double)p.RiskProbability, 0, 100)), 1)
             };
         }
 
@@ -119,16 +130,91 @@ namespace SmartHR.Controllers
         }
     }
 
+    public static class MultiRoles
+    {
+        public static string Key(string? s) => s?.Trim().ToLowerInvariant() switch
+        {
+            "hr" or "human resources" or "موارد بشرية" => "HR",
+            "employee" or "موظف" => "Employee",
+            "manager" or "مدير" or "مدير مباشر" => "Manager",
+            "admin" or "administrator" or "مدير النظام" => "Admin",
+            _ => ""
+        };
+    }
+
+
+    public record WorkNote(int To, string From, string Kind, string Body, DateTimeOffset At);
+    internal sealed class WorkNotes(IWebHostEnvironment env, IDataProtectionProvider keys)
+    {
+        private readonly IDataProtector protector = keys.CreateProtector("SmartHR.Work.Notes.v1");
+        private string Folder(int id) => Path.Combine(env.ContentRootPath, "App_Data", "Work", id.ToString());
+        public void Add(WorkNote note)
+        {
+            var dir = Folder(note.To);
+            Directory.CreateDirectory(dir);
+            var file = Path.Combine(dir, Guid.NewGuid().ToString("N"));
+            File.WriteAllText(file + ".tmp", protector.Protect(JsonSerializer.Serialize(note)));
+            File.Move(file + ".tmp", file + ".note");
+        }
+        public WorkNote[] Read(int id)
+        {
+            var dir = Folder(id);
+            if (!Directory.Exists(dir)) return Array.Empty<WorkNote>();
+            var items = new List<WorkNote>();
+            foreach (var path in Directory.EnumerateFiles(dir, "*.note"))
+            {
+                try
+                {
+                    var json = protector.Unprotect(File.ReadAllText(path));
+                    var message = JsonSerializer.Deserialize<WorkNote>(json);
+                    if (message != null && message.To == id) items.Add(message);
+                }
+                catch (Exception error) when (error is System.Security.Cryptography.CryptographicException
+                    or JsonException or IOException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Unreadable SmartHR note for {0}: {1}",
+                        id, error.GetType().Name);
+                }
+            }
+            return items.OrderByDescending(n => n.At).ToArray();
+        }
+    }
+
+
+    public record Person(int Id, string Code, string Name, string Title, string Department, string Status,
+        string? Email, decimal? Salary, int DepartmentId, int? ManagerId, int Level, int Absent, string? Risk);
+    public record Decision(int Id, string Name, string Title, string? Details, string Manager, string Hr, string? Note);
+    public record Board(bool HR, string Name, List<Person> Staff, List<Decision> Requests,
+        Dictionary<int, string> Departments, Dictionary<int, string> Managers, WorkNote[] Inbox);
+
+    public sealed class StaffProfileInput
+    {
+        [Required, StringLength(150)] public string Name { get; set; } = "";
+        [Required, StringLength(100)] public string Title { get; set; } = "";
+        [Required, EmailAddress, StringLength(150)] public string Email { get; set; } = "";
+        [Range(typeof(decimal), "0", "99999999.99")] public decimal? Salary { get; set; }
+        public int Department { get; set; }
+        public int Manager { get; set; }
+        public string? Code { get; set; }
+        public string? Password { get; set; }
+    }
+    [AutoValidateAntiforgeryToken]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public class MultiRoleController : Controller
+    public sealed class MultiRoleController : Controller
     {
         private readonly IMultiRoleService _service;
-        private readonly AppDbContext _db;
+        private readonly IDashboardService _dashboard;
+        private readonly AppDbContext db;
+        private readonly WorkNotes notes;
+        private DbEmployee Me = null!;
 
-        public MultiRoleController(IMultiRoleService service, AppDbContext db)
+        public MultiRoleController(IMultiRoleService service, AppDbContext db,
+            IDashboardService dashboard, IWebHostEnvironment env, IDataProtectionProvider keys)
         {
             _service = service;
-            _db = db;
+            this.db = db;
+            _dashboard = dashboard;
+            notes = new WorkNotes(env, keys);
         }
 
         private IActionResult LoginAgain()
@@ -137,67 +223,234 @@ namespace SmartHR.Controllers
             return RedirectToAction("Login", "Dashboard");
         }
 
-        private IActionResult? CheckAccess(string requiredRole, out string code)
+        // Admin can open the original views. Mutation requires the actual role.
+        private IActionResult? CheckAccess(string requiredRole, bool readOnly = false)
         {
-            var session = HttpContext.Session;
-            code = session.GetString("SmartHR_Identifier") ?? string.Empty;
-            var role = session.GetString("SmartHR_Role");
-            if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(role) ||
-                string.IsNullOrWhiteSpace(session.GetString("SmartHR_UserName")))
-                return LoginAgain();
+            var session = _dashboard.BindSession(HttpContext.Session);
+            if (!session.IsAuthenticated) return LoginAgain();
+            if (session.Role != requiredRole && !(readOnly && session.Role == "Admin"))
+                return StatusCode(403, "ليس لديك صلاحية لهذا الإجراء.");
 
-            var employeeCode = code;
-            var storedRole = _db.Employees.AsNoTracking()
-                .Where(e => e.EmployeeCode == employeeCode && e.Status == "Active")
-                .Select(e => e.Role).SingleOrDefault();
-
-            var currentRole = (storedRole ?? "").Trim().ToLowerInvariant() switch
-            {
-                "admin" or "administrator" or "مدير النظام" => "Admin",
-                "hr" or "human resources" or "موارد بشرية" => "HR",
-                "manager" or "مدير" or "مدير مباشر" => "Manager",
-                "employee" or "موظف" => "Employee",
-                _ => null
-            };
-
-            if (currentRole == null || !string.Equals(role, currentRole, StringComparison.OrdinalIgnoreCase))
-                return LoginAgain();
-
-            if (currentRole != requiredRole && currentRole != "Admin")
-                return StatusCode(403, "ليس لديك صلاحية للوصول إلى هذه الصفحة.");
-
+            var code = HttpContext.Session.GetString("SmartHR_Identifier");
+            var actor = db.Employees.AsNoTracking()
+                .SingleOrDefault(e => e.EmployeeCode == code && e.Status == "Active");
+            if (actor == null || MultiRoles.Key(actor.Role) != session.Role) return LoginAgain();
+            Me = actor;
+            ViewBag.ReadOnly = session.Role == "Admin";
             return null;
         }
 
         [HttpGet]
+        public IActionResult PublicVisitor() => View(_service.BuildPublicVisitorView());
+
+        [HttpGet]
         public IActionResult Employee()
         {
-            var denied = CheckAccess("Employee", out var code);
+            var denied = CheckAccess("Employee", true);
             if (denied != null) return denied;
-            var model = _service.BuildEmployeeDashboard(code);
+            var model = _service.BuildEmployeeDashboard(Me.EmployeeCode);
             if (model == null) return LoginAgain();
+            var inbox = notes.Read(Me.EmployeeId);
+            ViewBag.Inbox = inbox;
+            model.Achievements = inbox.Where(n => n.Kind == "إنجاز")
+                .Select(n => new EmployeeAchievementItem
+                {
+                    Title = n.Body,
+                    Description = "أضيف بواسطة " + n.From,
+                    AchievedAt = n.At.UtcDateTime
+                }).ToList();
             return View(model);
         }
 
         [HttpGet]
         public IActionResult Manager()
         {
-            var denied = CheckAccess("Manager", out var code);
+            var denied = CheckAccess("Manager", true);
             if (denied != null) return denied;
-            var model = _service.BuildManagerDashboard(code);
+            var model = _service.BuildManagerDashboard(Me.EmployeeCode);
             if (model == null) return LoginAgain();
+            ViewBag.Work = BuildBoard(false);
             return View(model);
         }
 
         [HttpGet]
         public IActionResult HR()
         {
-            var denied = CheckAccess("HR", out _);
+            var denied = CheckAccess("HR", true);
             if (denied != null) return denied;
+            ViewBag.Work = BuildBoard(true);
+            ViewBag.EstimatedTurnoverCost = true;
+            ViewBag.HasPredictions = db.AttritionPredictions.Any(p => p.IsLatest &&
+                db.Employees.Any(e => e.EmployeeId == p.EmployeeId && e.Status == "Active"));
             return View(_service.BuildHrDashboard());
         }
 
-        [HttpGet]
-        public IActionResult PublicVisitor() => View(_service.BuildPublicVisitorView());
+        private IActionResult Back(bool hr, string message)
+        {
+            TempData["WorkResult"] = message;
+            return RedirectToAction(hr ? nameof(HR) : nameof(Manager));
+        }
+        private IQueryable<DbEmployee> Team(bool hr)
+        {
+            var id = Me.EmployeeId;
+            return db.Employees.Where(e => e.EmployeeId != id && (hr || (e.ManagerId == id && e.Status == "Active")));
+        }
+        private IQueryable<DbRequest> Requests(bool hr)
+        {
+            var staff = Team(hr);
+            return db.EmployeeRequests.Where(r => r.RequestType != "AnonymousReport" &&
+                staff.Any(e => e.EmployeeId == r.EmployeeId) && (!hr || r.ManagerStatus == "Approved"));
+        }
+        private Board BuildBoard(bool hr)
+        {
+            var start = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+            var end = DateTime.Today.AddDays(1);
+            var source = Team(hr).AsNoTracking();
+            var people = source.OrderBy(e => e.FullName).Select(e => new {
+                e.EmployeeId,
+                e.EmployeeCode,
+                e.FullName,
+                e.JobTitle,
+                e.Status,
+                e.Role,
+                e.DepartmentId,
+                e.ManagerId,
+                e.JobLevel,
+                Department = e.Department == null ? "" : e.Department.DepartmentName,
+                Email = hr ? e.Email : null,
+                Salary = hr ? (decimal?)e.CurrentSalary : null,
+                Risk = db.AttritionPredictions.Where(p => p.EmployeeId == e.EmployeeId && p.IsLatest)
+                    .OrderByDescending(p => p.PredictionDate).Select(p => p.RiskLevel).FirstOrDefault()
+            }).ToList();
+            var absences = db.Attendances.AsNoTracking().Where(a => a.IsAbsent && source.Any(e => e.EmployeeId == a.EmployeeId))
+                .Select(a => new { a.EmployeeId, a.WorkDate }).ToList()
+                .Where(a => InMonth(a.WorkDate, start, end)).ToLookup(a => a.EmployeeId);
+            var staff = people.Where(e => MultiRoles.Key(e.Role) == "Employee" && (e.Status is "Active" or "Inactive"))
+                .Select(e => new Person(e.EmployeeId, e.EmployeeCode, e.FullName, e.JobTitle, e.Department, e.Status, e.Email,
+                  e.Salary, e.DepartmentId, e.ManagerId, e.JobLevel, absences[e.EmployeeId].Count(), e.Risk)).ToList();
+            var req = (from r in Requests(hr).AsNoTracking()
+                       join e in source on r.EmployeeId equals (int?)e.EmployeeId
+                       orderby r.CreatedAt descending
+                       select new Decision(r.RequestId, e.FullName, r.Title, r.Description, r.ManagerStatus, r.HRStatus, r.ManagerNote)).ToList();
+            var managers = hr ? people.Where(e => MultiRoles.Key(e.Role) == "Manager" && e.Status == "Active")
+                .ToDictionary(e => e.EmployeeId, e => e.FullName + " · " + e.EmployeeCode) : new Dictionary<int, string>();
+            return new Board(hr, Me.FullName, staff, req,
+                hr ? db.Departments.ToDictionary(d => d.DepartmentId, d => d.DepartmentName) : new(), managers, notes.Read(Me.EmployeeId));
+        }
+        private static bool InMonth(object? value, DateTime from, DateTime to)
+        {
+            var day = value switch { DateOnly d => d.ToDateTime(TimeOnly.MinValue), DateTime t => t, _ => DateTime.MinValue };
+            return day >= from && day < to;
+        }
+        // Delegate both stages to the same service as DashboardController.
+        [HttpPost]
+        public IActionResult Decide(int id, bool hr, string choice, string? note)
+        {
+            var denied = CheckAccess(hr ? "HR" : "Manager");
+            if (denied != null) return denied;
+            if (!ModelState.IsValid || choice is not ("Approved" or "Rejected")) return BadRequest();
+            var result = _dashboard.DecideRequest(id, choice == "Approved", note);
+            if (!result.Success) return Conflict(result.Message);
+            return Back(hr, result.Message);
+        }
+
+        private DbEmployee? Target(int id)
+        {
+            var e = Team(true).SingleOrDefault(e => e.EmployeeId == id);
+            return e != null && MultiRoles.Key(e.Role) == "Employee" && (e.Status == "Active" || e.Status == "Inactive") ? e : null;
+        }
+        private void Today(DbEmployee e, string property)
+        {
+            var prop = db.Entry(e).Property(property);
+            var type = Nullable.GetUnderlyingType(prop.Metadata.ClrType) ?? prop.Metadata.ClrType;
+            prop.CurrentValue = type == typeof(DateOnly) ? (object)DateOnly.FromDateTime(DateTime.Today) : DateTime.Today;
+        }
+        private IActionResult Save(string ok)
+        {
+            try { db.SaveChanges(); return Back(true, ok); }
+            catch (DbUpdateException) { return Back(true, "تعذّر الحفظ. تحقق من القيود والحقول المطلوبة وعدم تكرار البيانات."); }
+        }
+        [HttpPost]
+        public IActionResult ProfileChange(int id, [FromForm] StaffProfileInput input, bool promote = false)
+        {
+            var denied = CheckAccess("HR");
+            if (denied != null) return denied;
+            if (input == null || !Request.HasFormContentType || !Request.Form.ContainsKey("id") || !ModelState.IsValid || input.Salary is not decimal salary || decimal.Round(salary, 2) != salary ||
+               !db.Departments.Any(d => d.DepartmentId == input.Department) ||
+               MultiRoles.Key(db.Employees.Where(e => e.EmployeeId == input.Manager && e.Status == "Active")
+                    .Select(e => e.Role).SingleOrDefault()) != "Manager") return Back(true, "تحقق من الحقول والراتب والمدير والقسم.");
+            var email = input.Email.Trim();
+            if (db.Employees.Any(e => e.EmployeeId != id && (e.Email == email || e.EmployeeCode == email || e.FullName == email ||
+                   e.EmployeeCode == input.Name.Trim() || e.Email == input.Name.Trim())))
+                return Back(true, "البريد أو الاسم يتعارض مع معرّف حساب آخر.");
+            DbEmployee e;
+            if (id == 0)
+            {
+                var code = input.Code?.Trim();
+                if (promote || string.IsNullOrWhiteSpace(input.Password) || string.IsNullOrWhiteSpace(code) || code.Length > 20 || input.Password is not { Length: >= 12 and <= 128 } ||
+                    db.Employees.Any(x => x.EmployeeCode == code || x.Email == code || x.FullName == code))
+                    return Back(true, "تحقق من الرقم الوظيفي وكلمة المرور (١٢–١٢٨ حرفاً).");
+                e = new DbEmployee
+                {
+                    EmployeeCode = code,
+                    Role = "Employee",
+                    Status = "Active",
+                    JobLevel = 1,
+                    FullName = input.Name.Trim(),
+                    Email = email,
+                    JobTitle = input.Title.Trim(),
+                    DepartmentId = input.Department,
+                    ManagerId = input.Manager,
+                    CurrentSalary = salary,
+                    PasswordHash = "",
+                    BusinessTravel = "Travel_Rarely"
+                };
+                e.PasswordHash = new PasswordHasher<DbEmployee>().HashPassword(e, input.Password);
+                db.Employees.Add(e);
+                Today(e, "HireDate");
+            }
+            else
+            {
+                var existing = Target(id);
+                if (existing == null) return StatusCode(403);
+                e = existing;
+                if (promote)
+                {
+                    if (e.Status != "Active") return Back(true, "فعّل الحساب قبل الترقية.");
+                    e.JobLevel++;
+                    Today(e, "LastPromotionDate");
+                }
+            }
+            e.FullName = input.Name.Trim(); e.Email = email; e.JobTitle = input.Title.Trim(); e.CurrentSalary = salary;
+            e.DepartmentId = input.Department; e.ManagerId = input.Manager;
+            return Save("تم حفظ ملف الموظف.");
+        }
+        [HttpPost]
+        public IActionResult Account(int id, string state)
+        {
+            var denied = CheckAccess("HR");
+            if (denied != null) return denied;
+            var e = Target(id);
+            if (e == null) return StatusCode(403);
+            if (!ModelState.IsValid || state is not ("Active" or "Inactive" or "Archived")) return BadRequest();
+            if (state != "Active" && db.EmployeeRequests.Any(r => r.EmployeeId == id && r.RequestType != "AnonymousReport" &&
+                r.HRStatus == "Pending" && r.ManagerStatus != "Rejected")) return Back(true, "احسم طلبات الموظف المفتوحة أولاً.");
+            e.Status = state;
+            return Save("تم تحديث حالة الحساب.");
+        }
+        [HttpPost]
+        public IActionResult Send(int id, bool hr, string kind, string body, int? score)
+        {
+            var denied = CheckAccess(hr ? "HR" : "Manager");
+            if (denied != null) return denied;
+            if (!ModelState.IsValid || string.IsNullOrWhiteSpace(body) || body.Length > 500 ||
+               !(hr ? kind is "تنبيه" or "إنجاز" : kind is "تنبيه" or "تقييم") ||
+               (kind == "تقييم" && score is not (>= 1 and <= 5))) return BadRequest();
+            var recipient = Team(hr).AsNoTracking().SingleOrDefault(e => e.EmployeeId == id && e.Status == "Active");
+            if (recipient == null || !(MultiRoles.Key(recipient.Role) == "Employee" ||
+                (hr && kind == "تنبيه" && MultiRoles.Key(recipient.Role) == "Manager"))) return StatusCode(403);
+            notes.Add(new WorkNote(id, Me.FullName, kind, (kind == "تقييم" ? score + "/5 · " : "") + body.Trim(), DateTimeOffset.UtcNow));
+            return Back(hr, "تمت الإضافة إلى صندوق المستلم.");
+        }
     }
 }
