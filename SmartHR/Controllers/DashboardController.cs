@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Hosting;
+﻿using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -58,6 +59,51 @@ namespace SmartHR_Platform.Controllers
         string UpdatedAtText
     );
 
+    public sealed record DepartureRisk(string Scope, int Active, int Measured, int High);
+
+    internal sealed class RiskSet
+    {
+        public List<AttritionPrediction> Rows { get; }
+        public DepartureRisk Summary { get; }
+
+        private RiskSet(string scope, int active, List<AttritionPrediction> rows)
+        {
+            Rows = rows;
+            Summary = new DepartureRisk(scope, active, rows.Count, rows.Count(IsHigh));
+        }
+
+        public static double Percent(AttritionPrediction prediction) =>
+            DashboardService.NormalizeRiskPercent((double)prediction.RiskProbability);
+
+        public static bool IsHigh(AttritionPrediction prediction)
+        {
+            var label = prediction.RiskLevel?.Trim() ?? "";
+            return label.Equals("high", StringComparison.OrdinalIgnoreCase)
+                || label.Contains("مرتفع") || label.Contains("عالي") || Percent(prediction) >= 70;
+        }
+
+        public static RiskSet Load(AppDbContext db, int? directManagerId)
+        {
+            var people = db.Employees.AsNoTracking().Where(e => e.Status == "Active");
+            if (directManagerId.HasValue)
+            {
+                int id = directManagerId.Value;
+                people = people.Where(e => e.ManagerId == id && e.EmployeeId != id);
+            }
+            // One row per active person, including people without a current prediction.
+            var pairs = (from e in people
+                         join p in db.AttritionPredictions.AsNoTracking().Where(p => p.IsLatest)
+                         on e.EmployeeId equals p.EmployeeId into matches
+                         from p in matches.DefaultIfEmpty()
+                         select new { e.EmployeeId, Prediction = p }).ToList();
+            var groups = pairs.GroupBy(x => x.EmployeeId).ToList();
+            var rows = groups.Select(g => g.Select(x => x.Prediction).OfType<AttritionPrediction>()
+                    .OrderByDescending(p => p.PredictionDate).ThenByDescending(p => p.PredictionId).FirstOrDefault())
+                .OfType<AttritionPrediction>().ToList();
+            return new RiskSet(directManagerId.HasValue ? "فريقي المباشر" : "الشركة", groups.Count, rows);
+        }
+    }
+
     public record DashboardViewData(
         string CurrentRole,
         string CurrentEmployeeName,
@@ -77,7 +123,10 @@ namespace SmartHR_Platform.Controllers
         List<SupportTicketItem> SupportTickets,
         List<DepartmentStabilityItem> DepartmentStabilities,
         List<HighRiskEmployeeItem> HighRiskEmployees
-    );
+    )
+    {
+        public DepartureRisk? Risk { get; init; }
+    }
 
     public interface IDashboardService
     {
@@ -297,7 +346,7 @@ namespace SmartHR_Platform.Controllers
             return cleaned;
         }
 
-        private static double NormalizeRiskPercent(double rawValue)
+        internal static double NormalizeRiskPercent(double rawValue)
         {
             if (double.IsNaN(rawValue) || double.IsInfinity(rawValue))
                 return 0.0;
@@ -488,24 +537,14 @@ namespace SmartHR_Platform.Controllers
 
         private List<HighRiskEmployeeItem> BuildHighRiskEmployees(List<AttritionPrediction> latestPredictions)
         {
-            var employees = _dbContext.Employees
-                .AsNoTracking()
-                .Include(e => e.Department)
-                .ToList();
+            var high = latestPredictions.Where(RiskSet.IsHigh).ToList();
+            if (high.Count == 0) return new List<HighRiskEmployeeItem>();
+            var ids = high.Select(p => p.EmployeeId).ToList();
+            var empLookup = _dbContext.Employees.AsNoTracking()
+                .Where(e => ids.Contains(e.EmployeeId))
+                .Include(e => e.Department).ToDictionary(e => e.EmployeeId);
 
-            var empLookup = employees.ToDictionary(e => e.EmployeeId, e => e);
-
-            return latestPredictions
-                .Where(p =>
-                {
-                    double pct = NormalizeRiskPercent((double)p.RiskProbability);
-                    bool highByLabel = !string.IsNullOrWhiteSpace(p.RiskLevel) &&
-                        (p.RiskLevel.Equals("High", StringComparison.OrdinalIgnoreCase) ||
-                         p.RiskLevel.Contains("مرتفع") ||
-                         p.RiskLevel.Contains("عالي"));
-
-                    return highByLabel || pct >= 70.0;
-                })
+            return high
                 .OrderByDescending(p => NormalizeRiskPercent((double)p.RiskProbability))
                 .ThenBy(p => p.EmployeeId)
                 .Select(p =>
@@ -514,7 +553,7 @@ namespace SmartHR_Platform.Controllers
                     string empName = SanitizeText(emp?.FullName, $"موظف #{p.EmployeeId}");
                     string deptName = SanitizeText(emp?.Department?.DepartmentName, "غير محدد");
                     double pct = Math.Round(NormalizeRiskPercent((double)p.RiskProbability), 1);
-                    string levelText = SanitizeText(p.RiskLevel, "High");
+                    string levelText = "مرتفع";
 
                     return new HighRiskEmployeeItem(
                         p.EmployeeId,
@@ -538,11 +577,13 @@ namespace SmartHR_Platform.Controllers
             bool canViewAuditTrail = _role == "Admin";
             var allUiRequests = LoadAllUiRequests();
             var actorId = _actor?.EmployeeId ?? -1;
-            var latestPredictions = _dbContext.AttritionPredictions.AsNoTracking()
-                .Where(p => p.IsLatest && (canViewCompanyAnalytics ||
-                    (_role == "Manager" && _dbContext.Employees.Any(e =>
-                        e.EmployeeId == p.EmployeeId && e.ManagerId == actorId && e.Status == "Active"))))
-                .ToList();
+            var risk = _role switch
+            {
+                "Manager" => RiskSet.Load(_dbContext, actorId),
+                "HR" => RiskSet.Load(_dbContext, null),
+                _ => null
+            };
+            var latestPredictions = risk?.Rows ?? new List<AttritionPrediction>();
 
             int satisfactionScore = 0;
             if (latestPredictions.Count > 0)
@@ -615,7 +656,8 @@ namespace SmartHR_Platform.Controllers
                     SupportTickets: supportTickets,
                     DepartmentStabilities: departmentStabilities,
                     HighRiskEmployees: highRiskEmployees
-                );
+                )
+                { Risk = risk?.Summary };
             }
         }
 
@@ -966,7 +1008,7 @@ namespace SmartHR_Platform.Controllers
                 r.ManagerStatus != "Rejected" && r.HRStatus == "Pending");
             var approvedRequests = _dbContext.EmployeeRequests.Count(r => r.ManagerStatus == "Approved" && r.HRStatus == "Approved");
             var anonymousReports = _dbContext.EmployeeRequests.Count(r => r.RequestType == "AnonymousReport");
-            var highRiskCount = _dbContext.AttritionPredictions.Count(p => p.IsLatest && p.RiskLevel.ToLower() == "high");
+            var highRiskCount = RiskSet.Load(_dbContext, null).Summary.High;
 
             var reportContent =
                 $"=== التقرير التنفيذي الشهري لاستقرار الكفاءات (SmartHR Enterprise) ===\n" +
@@ -988,11 +1030,16 @@ namespace SmartHR_Platform.Controllers
         private readonly IDashboardService _dashboardService;
         private readonly IAuthService _authService;
 
-        public DashboardController(IWebHostEnvironment env, IDashboardService dashboardService, IAuthService authService)
+        private readonly ITimeLimitedDataProtector _portalProtector;
+
+        public DashboardController(IWebHostEnvironment env, IDashboardService dashboardService,
+            IAuthService authService, IDataProtectionProvider dataProtection)
         {
             _env = env;
             _dashboardService = dashboardService;
             _authService = authService;
+            _portalProtector = dataProtection.CreateProtector("SmartHR.Dashboard.LoginPortal.v1")
+                .ToTimeLimitedDataProtector();
         }
 
         private bool IsAjaxRequest() => Request.Headers["X-Requested-With"] == "XMLHttpRequest";
@@ -1041,51 +1088,126 @@ namespace SmartHR_Platform.Controllers
             return View();
         }
 
+        // اسم البوابة يحدّد الدور المطلوب فقط. الصلاحية الفعلية تُقرأ من الحساب.
+        private static string? PortalRole(string? value) => value?.Trim().ToLowerInvariant() switch
+        {
+            "employee" => "Employee",
+            "manager" => "Manager",
+            "hr" => "HR",
+            "admin" => "Admin",
+            _ => null
+        };
+
+        // Portal selection never changes the authenticated role.
+        private static bool AllowsPortal(string role, string portal) =>
+            (portal is "Employee" or "Manager" or "HR" or "Admin") &&
+            (role == "Admin" || role == portal);
+
+        private IActionResult PortalPage(string portal, LoginViewModel model, string? error = null)
+        {
+            ViewBag.PortalName = portal switch
+            {
+                "Employee" => "بوابة الموظف",
+                "Manager" => "بوابة المدير المباشر",
+                "HR" => "بوابة الموارد البشرية",
+                "Admin" => "بوابة مدير النظام",
+                _ => throw new ArgumentOutOfRangeException(nameof(portal))
+            };
+            ViewBag.PortalRole = portal;
+            ViewBag.PortalTicket = _portalProtector.Protect(portal, TimeSpan.FromMinutes(30));
+            ViewBag.DemoAccounts = Array.Empty<AuthenticatedUserSession>();
+            if (error != null) model.ErrorMessage = error;
+            ModelState.Remove(nameof(LoginViewModel.Password));
+            model.Password = string.Empty;
+            return View("Login", model);
+        }
+
+        private IActionResult ChoosePortal()
+            => RedirectToAction("PublicHome", "Dashboard", new { }, "portals");
+
         [HttpGet]
-        public IActionResult Login()
+        public IActionResult Login([FromQuery] string? role = null)
         {
             ApplyNoCacheHeaders();
-
             var session = GetSessionUser();
-            if (session.IsAuthenticated)
+            if (Request.Query["role"].Count > 1)
+                return BadRequest("اختر بوابة واحدة فقط.");
+
+            if (string.IsNullOrWhiteSpace(role))
             {
-                return RedirectToAction("Index");
+                if (session.IsAuthenticated) return RedirectToAction("Index");
+                return ChoosePortal();
             }
 
-            ViewBag.DemoAccounts = Array.Empty<AuthenticatedUserSession>();
-            return View(new LoginViewModel());
+            string? portal = PortalRole(role);
+            if (portal == null) return BadRequest("البوابة غير معروفة.");
+
+            if (session.IsAuthenticated)
+            {
+                if (AllowsPortal(session.Role, portal)) return RedirectToAction("Index");
+                return StatusCode(403, "أنت مسجّل بحساب من بوابة أخرى. سجّل الخروج قبل تبديل الحساب.");
+            }
+            return PortalPage(portal, new LoginViewModel());
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult Login(LoginViewModel model)
+        public IActionResult Login(LoginViewModel model, [FromForm] string? portalTicket)
         {
             ApplyNoCacheHeaders();
+            if (!Request.HasFormContentType || Request.Form["portalTicket"].Count != 1 ||
+                string.IsNullOrWhiteSpace(portalTicket) || portalTicket.Length > 2048)
+                return BadRequest("تعذّر تحديد البوابة. اختر بوابتك مجدداً من الصفحة الرئيسية.");
 
-            if (!ModelState.IsValid)
+            string? portal;
+            try
             {
-                ViewBag.DemoAccounts = Array.Empty<AuthenticatedUserSession>();
-                return View(model);
+                portal = PortalRole(_portalProtector.Unprotect(portalTicket));
             }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                return BadRequest("انتهت صلاحية نموذج الدخول أو تغيّر. افتح البوابة مجدداً.");
+            }
+            catch (FormatException)
+            {
+                return BadRequest("نموذج الدخول غير صالح. افتح البوابة مجدداً.");
+            }
+
+            if (portal == null) return BadRequest("البوابة غير معروفة.");
+            if (Request.Query.ContainsKey("role") &&
+                (Request.Query["role"].Count != 1 || PortalRole(Request.Query["role"].ToString()) != portal))
+                return BadRequest("البوابة لا تطابق نموذج الدخول.");
+
+            var previous = GetSessionUser();
+            if (previous.IsAuthenticated)
+            {
+                if (AllowsPortal(previous.Role, portal)) return RedirectToAction("Index");
+                return StatusCode(403, "سجّل الخروج من الحساب الحالي قبل الدخول من بوابة أخرى.");
+            }
+
+            if (!ModelState.IsValid || string.IsNullOrWhiteSpace(model.Identifier) ||
+                string.IsNullOrWhiteSpace(model.Password))
+                return PortalPage(portal, model, "تحقق من المعرّف وكلمة المرور.");
 
             var user = _authService.Authenticate(model.Identifier, model.Password);
             if (user == null)
-            {
-                model.ErrorMessage = "بيانات الدخول غير صحيحة، يرجى التحقق من المعرّف وكلمة المرور.";
-                ViewBag.DemoAccounts = Array.Empty<AuthenticatedUserSession>();
-                return View(model);
-            }
+                return PortalPage(portal, model, "بيانات الدخول غير صحيحة أو الحساب غير نشط.");
 
-            HttpContext.Session.Clear();
-            HttpContext.Session.SetString("SmartHR_Role", user.Role);
-            HttpContext.Session.SetString("SmartHR_UserName", user.DisplayName);
-            HttpContext.Session.SetString("SmartHR_Identifier", user.Identifier);
-            if (!_dashboardService.BindSession(HttpContext.Session, model.Identifier ?? "").IsAuthenticated)
+            // لا تُنشأ جلسة إذا كانت كلمة المرور صحيحة لكن البوابة خاطئة.
+            if (!AllowsPortal(user.Role, portal))
+                return PortalPage(portal, model, "هذا الحساب غير مخوّل للدخول من هذه البوابة. اختر البوابة المخصّصة لحسابك.");
+
+            var session = HttpContext.Session;
+            session.Clear();
+            session.SetString("SmartHR_Role", user.Role);
+            session.SetString("SmartHR_UserName", user.DisplayName);
+            session.SetString("SmartHR_Identifier", user.Identifier);
+
+            var verified = _dashboardService.BindSession(session, model.Identifier);
+            if (!verified.IsAuthenticated || verified.Role != user.Role || !AllowsPortal(verified.Role, portal))
             {
-                HttpContext.Session.Clear();
-                model.ErrorMessage = "الحساب غير نشط أو بيانات الدخول غير صحيحة.";
-                ViewBag.DemoAccounts = Array.Empty<AuthenticatedUserSession>();
-                return View(model);
+                session.Clear();
+                return PortalPage(portal, model, "الحساب غير نشط أو تغيّرت صلاحياته.");
             }
 
             return RedirectToAction("Index");
@@ -1094,11 +1216,8 @@ namespace SmartHR_Platform.Controllers
         public IActionResult Logout()
         {
             ApplyNoCacheHeaders();
-            HttpContext.Session.Remove("SmartHR_Role");
-            HttpContext.Session.Remove("SmartHR_UserName");
-            HttpContext.Session.Remove("SmartHR_Identifier");
             HttpContext.Session.Clear();
-            return RedirectToAction("Login");
+            return RedirectToAction("PublicHome", "Dashboard");
         }
 
         public IActionResult Index()
@@ -1130,6 +1249,7 @@ namespace SmartHR_Platform.Controllers
             ViewBag.SupportTickets = data.SupportTickets;
             ViewBag.DepartmentStabilities = data.DepartmentStabilities;
             ViewBag.HighRiskEmployees = data.HighRiskEmployees;
+            ViewBag.DepartureRisk = data.Risk;
 
             return View(data.VisibleRequests);
         }

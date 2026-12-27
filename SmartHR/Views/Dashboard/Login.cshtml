@@ -1,6 +1,15 @@
 ﻿@model SmartHR_Platform.Models.LoginViewModel
 @{
     Layout = null;
+    var portal = ViewBag.PortalRole as string;
+    var ticket = ViewBag.PortalTicket as string;
+    var description = portal switch
+    {
+        "Manager" => "راجع طلبات فريقك وتابع القرارات المعلّقة.",
+        "HR" => "تابع مؤشرات الشركة وراجع طلبات الموظفين.",
+        "Admin" => "تابع أعمال المنصة ضمن صلاحيات إدارة النظام.",
+        _ => "قدّم طلباتك وتابع حالتها واطّلع على إنجازاتك."
+    };
 }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -8,6 +17,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101729" />
+    <script>
+        (() => {
+            let theme = 'dark';
+            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch {}
+            document.documentElement.dataset.theme = theme;
+        })();
+    </script>
     <title>تسجيل الدخول | SmartHR Enterprise</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,9 +49,9 @@
         }
 
             body[data-color="1"] {
-                --tone: #d3afff;
-                --halo: #843ee7;
-                --second: #a53bb8
+                --tone: #aac5ff;
+                --halo: #345ac0;
+                --second: #193770
             }
 
             body[data-color="2"] {
@@ -434,8 +450,8 @@
         }
 
             body[data-color="1"] {
-                --accent: #7043b2;
-                --tint: #f1e7ff
+                --accent: #254287;
+                --tint: #e6edff
             }
 
             body[data-color="2"] {
@@ -697,23 +713,166 @@
                 padding: 8px 0
             }
         }
+
+        .actions {
+            flex-wrap: wrap
+        }
+
+        .header {
+            flex-wrap: wrap
+        }
+
+        .submit:disabled {
+            opacity: .6;
+            cursor: not-allowed
+        }
+
+        :focus-visible {
+            outline: 3px solid var(--tone);
+            outline-offset: 3px
+        }
+
+        html[data-theme=light] body {
+            background: var(--tint);
+            color: #14284c;
+            transition: background-color 2s
+        }
+
+        html[data-theme=light] .glow {
+            background: linear-gradient(115deg,transparent,#ffffffbd)
+        }
+
+            html[data-theme=light] .glow::before, html[data-theme=light] .glow::after {
+                opacity: .08
+            }
+
+        html[data-theme=light] .main {
+            background: white;
+            border-color: #d3dfef;
+            box-shadow: 0 18px 70px #13285415
+        }
+
+        html[data-theme=light] :is(.back-link,.palette,input) {
+            background: #f8faff;
+            border-color: #b7c8e0;
+            color: #172c52
+        }
+
+        html[data-theme=light] :is(.brand-caption,.footer,.card-head p,.account-note) {
+            color: #435572
+        }
+
+        html[data-theme=light] :is(.account-note strong,.toggle,.brand-name) {
+            color: var(--accent)
+        }
+
+        html[data-theme=light] .account-note {
+            border-color: #dde4ee
+        }
+
+        html[data-theme=light] input::placeholder {
+            color: #576783
+        }
+
+        html[data-theme=light] :is(.submit,.brand-mark span) {
+            background: var(--accent);
+            color: white
+        }
+
+        html[data-theme=light] .palette::before {
+            background: var(--accent)
+        }
+
+        html[data-theme=light] :is(.error,.validation) {
+            color: #a11939
+        }
+
+        html[data-theme=light] :focus-visible {
+            outline-color: var(--accent)
+        }
+
+        html[data-theme=light] input:focus {
+            border-color: var(--accent)
+        }
+
+        @@media(max-width: 600px) {
+            .header {
+                justify-content: center
+            }
+
+            .actions {
+                justify-content: center
+            }
+        }
+
+        body[data-portal=Employee] {
+            background: #211716
+        }
+
+            body[data-portal=Employee] .main {
+                background: #322220
+            }
+
+            body[data-portal=Employee] .glow {
+                background: radial-gradient(ellipse at 20% 40%,#5b3023,transparent 60%)
+            }
+
+            body[data-portal=Employee][data-color="0"] {
+                --tone: #ffc19f;
+                --halo: #ae472a;
+                --second: #94432a;
+                --accent: #903b22;
+                --tint: #ffede1
+            }
+
+            body[data-portal=Employee][data-color="1"] {
+                --tone: #ffad99;
+                --halo: #b44427;
+                --second: #853228;
+                --accent: #90352b;
+                --tint: #ffebe5
+            }
+
+            body[data-portal=Employee][data-color="2"] {
+                --tone: #ffcf9e;
+                --halo: #ad5326;
+                --second: #75321d;
+                --accent: #944620;
+                --tint: #fff1e6
+            }
+
+        html[data-theme=light] body[data-portal=Employee] {
+            background: var(--tint)
+        }
+
+            html[data-theme=light] body[data-portal=Employee] .main {
+                background: white
+            }
+
+            html[data-theme=light] body[data-portal=Employee] .glow {
+                background: transparent
+            }
     </style>
 </head>
-<body data-look="C" data-color="2">
+<body data-portal="@portal" data-look="C" data-color="2">
     <div class="glow" aria-hidden="true"></div>
     <header class="header">
         <a class="brand" asp-controller="Dashboard" asp-action="PublicHome" aria-label="SmartHR Enterprise – الرئيسية">
             <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
             <span><span class="brand-name">SmartHR</span><span class="brand-caption">ENTERPRISE</span></span>
         </a>
-        <div class="actions"><button type="button" class="palette" aria-pressed="false">تثبيت اللون</button><a class="back-link" asp-controller="Dashboard" asp-action="PublicHome"><span aria-hidden="true">→</span> العودة للرئيسية</a></div>
+        <div class="actions">
+            <button type="button" class="back-link" id="themeSwitch">الوضع النهاري</button>
+            <button type="button" class="palette" aria-pressed="false">تثبيت اللون</button>
+            <a class="back-link" asp-fragment="portals" asp-controller="Dashboard" asp-action="PublicHome"><span aria-hidden="true">→</span> تغيير البوابة</a>
+        </div>
     </header>
     <main class="main">
         <section class="login-card" aria-labelledby="loginHeading">
             <div class="card-head">
                 <div class="lock-symbol" aria-hidden="true"></div>
                 <h1 id="loginHeading">مرحبًا بك</h1>
-                <p>سجّل دخولك إلى حسابك الوظيفي.</p>
+                <p>سجّل دخولك إلى @ViewBag.PortalName</p>
             </div>
 
             @if (!string.IsNullOrWhiteSpace(Model?.ErrorMessage))
@@ -721,7 +880,12 @@
                 <div class="error" role="alert">@Model.ErrorMessage</div>
             }
 
-            <form asp-controller="Dashboard" asp-action="Login" method="post" asp-antiforgery="true">
+            <form asp-controller="Dashboard" asp-action="Login" asp-route-role="@portal" method="post" asp-antiforgery="true">
+                <input type="hidden" name="portalTicket" value="@ticket" />
+                @if (string.IsNullOrWhiteSpace(ticket))
+                {
+                    <div class="error" role="alert">تعذّر تحديد البوابة. اضغط على «تغيير البوابة» واختر بوابتك.</div>
+                }
                 <div class="field">
                     <label asp-for="Identifier" for="loginIdentifier">الرمز الوظيفي أو البريد الإلكتروني</label>
                     <div class="input-wrap">
@@ -737,7 +901,7 @@
                     </div>
                     <span asp-validation-for="Password" id="passwordValidation" class="validation"></span>
                 </div>
-                <button class="submit" type="submit">تسجيل الدخول <span aria-hidden="true">←</span></button>
+                <button class="submit" type="submit" disabled="@(string.IsNullOrWhiteSpace(ticket))">تسجيل الدخول <span aria-hidden="true">←</span></button>
             </form>
 
             <div class="account-note">
@@ -745,11 +909,27 @@
                 إذا تعذّر عليك الدخول، تواصل مع قسم تقنية المعلومات.
             </div>
         </section>
-        <section class="art"><div class="c"><svg viewBox="0 0 500 320"><g><path d="M250 142 l164 73 -164 73 -164 -73Z" fill="#92c4ff" fill-opacity=".76" stroke="#ffffffaa" /></g><g><path d="M250 87 l164 73 -164 73 -164 -73Z" fill="#c49aff" fill-opacity=".76" stroke="#ffffffaa" /></g><g><path d="M250 32 l164 73 -164 73 -164 -73Z" fill="#ffdc9b" fill-opacity=".76" stroke="#ffffffaa" /></g><path d="M225 107v11m25-34v38m25-28v18" stroke="#16274c" stroke-width="13" stroke-linecap="round" /></svg><h2>بوابة موظفي الشركة</h2><p>تابع طلباتك وخدماتك الوظيفية من مكان واحد.</p></div></section>
+        <section class="art"><div class="c"><svg viewBox="0 0 500 320"><g><path d="M250 142 l164 73 -164 73 -164 -73Z" fill="#92c4ff" fill-opacity=".76" stroke="#ffffffaa" /></g><g><path d="M250 87 l164 73 -164 73 -164 -73Z" fill="#719cff" fill-opacity=".76" stroke="#ffffffaa" /></g><g><path d="M250 32 l164 73 -164 73 -164 -73Z" fill="#ffdc9b" fill-opacity=".76" stroke="#ffffffaa" /></g><path d="M225 107v11m25-34v38m25-28v18" stroke="#16274c" stroke-width="13" stroke-linecap="round" /></svg><h2>@ViewBag.PortalName</h2><p>@description</p></div></section>
     </main>
     <footer class="footer">جميع الحقوق محفوظة © @DateTime.Now.Year SmartHR Enterprise</footer>
     <script>
         (() => {
+            const themeButton = document.getElementById('themeSwitch');
+            const root = document.documentElement;
+            function applyTheme(value) {
+                const light = value === 'light';
+                root.dataset.theme = light ? 'light' : 'dark';
+                themeButton.textContent = light ? 'الوضع الليلي' : 'الوضع النهاري';
+                document.querySelector('meta[name="theme-color"]').content = light ? '#eef4ff' : '#101729';
+            }
+            applyTheme(root.dataset.theme);
+            themeButton.addEventListener('click', () => {
+                applyTheme(root.dataset.theme === 'light' ? 'dark' : 'light');
+                try { localStorage.setItem('smarthr_theme_v1', root.dataset.theme); } catch {}
+            });
+            window.addEventListener('storage', event => {
+                if (event.key === 'smarthr_theme_v1') applyTheme(event.newValue);
+            });
             const input = document.getElementById('loginPassword');
             const button = document.getElementById('togglePassBtn');
             button.addEventListener('click', () => {

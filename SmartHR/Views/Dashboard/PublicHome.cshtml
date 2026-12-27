@@ -7,6 +7,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0f192e">
+    <script>
+        (() => {
+            let theme = 'dark';
+            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch {}
+            document.documentElement.dataset.theme = theme;
+        })();
+    </script>
     <title>SmartHR | بوابة الخدمات الوظيفية</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -300,7 +307,7 @@
         }
 
         .portal {
-            --role: #8eceff;
+            --role: #ffad86;
             display: flex;
             flex-direction: column;
             padding: 25px 27px 18px;
@@ -318,7 +325,7 @@
         }
 
         .hr {
-            --role: #d1adff
+            --role: #a5caff
         }
 
         .portal:before {
@@ -928,36 +935,224 @@
                 font-size: 15px
             }
         }
+
+        :root[data-theme="light"] {
+            color-scheme: light;
+            --navy: #f4f7fc;
+            --gold: #854e09;
+            --ink: #122442;
+            --soft: #415674;
+            --edge: #ced9e8;
+            --card: #fff
+        }
+
+        [data-theme=light] body {
+            background: radial-gradient(ellipse at 78% 0%,#ffebcd99,transparent 52%), radial-gradient(ellipse at 15% 34%,#d7e7fc,transparent 45%),var(--navy) fixed
+        }
+
+        [data-theme=light] .company-grid .company-story {
+            background: linear-gradient(130deg,#fff,#fff6e6)
+        }
+
+        [data-theme=light] :is(.company-story p,.company-history li) {
+            color: var(--soft)
+        }
+
+        [data-theme=light] .employee {
+            --role: #9c371f
+        }
+
+        [data-theme=light] .hr {
+            --role: #324a86
+        }
+
+        [data-theme=light] .figures article:nth-child(n) {
+            --hue: #874f0b
+        }
+
+        [data-theme=light] .figures article:nth-child(2n) {
+            --hue: #245490
+        }
+
+        [data-theme=light] .track {
+            background: #e1e8f3
+        }
+
+        [data-theme=light] .motion {
+            background: #fff;
+            color: #22375a
+        }
+
+        [data-theme=light] .skip {
+            color: white
+        }
+
+        [data-theme=light] .company-history li:after {
+            background: #d3af79
+        }
+
+        .actions {
+            gap: 12px
+        }
+
+        .js .menu, #themeSwitch:not([hidden]) {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            border-radius: 13px;
+            padding: 9px 16px;
+            font-size: 14px;
+            font-weight: 800;
+            border: 1px solid var(--edge);
+            transition: background .2s,border-color .2s
+        }
+
+        .js .menu {
+            color: #14203a;
+            background: linear-gradient(110deg,#ffdfa8,#ffca79)
+        }
+
+            #themeSwitch:hover, .js .menu:hover {
+                border-color: var(--gold)
+            }
+
+        .js #navigation {
+            position: absolute;
+            top: calc(100% - 8px);
+            left: 0;
+            width: min(290px,100%);
+            max-height: 70vh;
+            overflow: auto;
+            background: var(--card);
+            border: 1px solid var(--edge);
+            border-radius: 18px;
+            padding: 10px;
+            gap: 3px;
+            box-shadow: 0 18px 45px #020d2333;
+            display: none
+        }
+
+            .js #navigation.open {
+                display: grid;
+                grid-template-columns: 1fr
+            }
+
+            .js #navigation a {
+                padding: 11px 16px;
+                border-radius: 10px
+            }
+
+                .js #navigation a:after {
+                    display: none
+                }
+
+                .js #navigation a:is(:hover,[aria-current]) {
+                    background: #ecaf411a
+                }
+
+        #portals {
+            border: 1px solid var(--edge);
+            border-radius: 20px;
+            background: var(--card)
+        }
+
+            #portals summary {
+                padding: 18px 24px;
+                color: var(--gold);
+                font-size: 20px;
+                font-weight: 800
+            }
+
+            #portals small {
+                margin-inline-start: 14px;
+                font-size: 14px;
+                color: var(--soft);
+                font-weight: 600
+            }
+
+            #portals .portals {
+                padding: 0 16px 16px;
+                gap: 14px
+            }
+
+            #portals[open] .portal {
+                animation: appear .28s ease-out
+            }
+
+        @@keyframes appear {
+            from {
+                opacity: 0;
+                transform: translateY(6px)
+            }
+        }
+
+        @@media(max-width:540px) {
+            .actions {
+                gap: 6px
+            }
+
+            .js .menu, #themeSwitch:not([hidden]) {
+                font-size: 12px;
+                padding: 7px 9px
+            }
+
+            #portals small {
+                display: block;
+                margin: 0;
+                font-size: 13px
+            }
+
+            #portals summary {
+                padding: 14px 18px
+            }
+
+            #portals .portals {
+                padding: 0 10px 10px
+            }
+        }
+
+        @@media(max-width:365px) {
+            .row {
+                justify-content: center;
+                padding: 10px 0
+            }
+        }
+
+        @@media(prefers-reduced-motion:reduce) {
+            #portals[open] .portal {
+                animation: none
+            }
+        }
     </style>
 </head>
 <body id="home">
     <a class="skip" href="#content">انتقل إلى المحتوى</a>
     <header class="wrap row">
         <a class="brand" asp-controller="Dashboard" asp-action="PublicHome" aria-label="SmartHR الرئيسية"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>SmartHR</a>
+        <div class="actions">
+            <button id="themeSwitch" type="button" hidden>الوضع النهاري</button>
+            <button class="menu" id="menuButton" type="button" aria-expanded="false" aria-controls="navigation">☰ القائمة</button>
+        </div>
         <nav id="navigation" aria-label="التنقل الرئيسي">
             <a href="#home" aria-current="location">الرئيسية</a>
-            <a href="#portals">خدمات المنصة</a>
+            <a href="#portals">البوابات</a>
             <a href="#achievements">إنجازاتنا</a>
             <a href="#company">عن الشركة</a>
             <a href="#statistics">المؤشرات</a>
 
         </nav>
-        <div class="actions">
-            <a class="btn" asp-controller="Dashboard" asp-action="Login">تسجيل الدخول <span class="arrow" aria-hidden="true">←</span></a>
-            <button class="menu" id="menuButton" type="button" aria-expanded="false" aria-controls="navigation" aria-label="فتح القائمة">☰</button>
-        </div>
     </header>
     <main class="wrap" id="content">
         <section class="hero" aria-labelledby="heading">
             <div class="intro">
                 <p class="eyebrow">منصة الموارد البشرية</p>
                 <h1 id="heading">كل خدماتك الوظيفية <span>في مكان واحد</span></h1>
-                <p class="lead">سجّل دخولك لتقديم الطلبات ومتابعة القرارات والتقارير.</p>
-                <a class="btn" asp-controller="Dashboard" asp-action="Login">الدخول إلى حسابي <span class="arrow" aria-hidden="true">←</span></a>
+                <p class="lead">اختر بوابتك لتقديم الطلبات أو مراجعة قرارات الفريق أو متابعة تقارير الشركة.</p>
             </div>
             <div class="scene">
                 <svg id="still" aria-hidden="true" viewBox="0 0 640 436" fill="none" stroke="#ffd18a">
-                    <defs><radialGradient id="gold"><stop stop-color="#ffd18a" stop-opacity=".08" /><stop offset="1" stop-color="#ffd18a" stop-opacity=".5" /></radialGradient></defs>
+                    <defs><radialGradient id="gold"><stop offset="0" stop-color="#ffd18a" stop-opacity=".08" /><stop offset="1" stop-color="#ffd18a" stop-opacity=".5" /></radialGradient></defs>
                     <g transform="rotate(-18 320 218)">
                         <circle cx="320" cy="218" r="170" fill="url(#gold)" />
                         <ellipse cx="320" cy="218" rx="100" ry="170" /><ellipse cx="320" cy="218" rx="145" ry="170" />
@@ -969,24 +1164,27 @@
                 <button class="motion" type="button" aria-label="إيقاف الحركة" aria-pressed="false" hidden></button>
             </div>
         </section>
-        <section class="portals" id="portals" aria-label="بوابات الشركة">
-            <a class="portal employee" asp-controller="Dashboard" asp-action="Login" asp-route-role="Employee">
-                <div class="portal-head"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="6.5" r="4" /><path d="M3.5 21v-2a8.5 6 0 0 1 17 0v2Z" /></svg></span><h2>بوابة الموظف</h2></div>
-                <p>قدّم طلباتك وتابع حالتها وإنجازاتك.</p>
-                <div class="portal-link"><span>الدخول للبوابة</span><span class="arrow" aria-hidden="true">←</span></div>
-            </a>
-            <a class="portal manager" asp-controller="Dashboard" asp-action="Login" asp-route-role="Manager">
-                <div class="portal-head"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="3" /><path d="M8 7V4q0-1 1-1h6q1 0 1 1v3M2 12q10 4 20 0M12 13v3" /></svg></span><h2>المدير المباشر</h2></div>
-                <p>راجع طلبات فريقك وسجّل قراراتك.</p>
-                <div class="portal-link"><span>الدخول للبوابة</span><span class="arrow" aria-hidden="true">←</span></div>
-            </a>
-            <a class="portal hr" asp-controller="Dashboard" asp-action="Login" asp-route-role="HR">
-                <div class="portal-head"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V13M12 20V8M20 20V3" /></svg></span><h2>الموارد البشرية</h2></div>
-                <p>تابع استقرار الموظفين وتقارير الشركة.</p>
-                <div class="portal-link"><span>الدخول للبوابة</span><span class="arrow" aria-hidden="true">←</span></div>
-            </a>
+        <details id="portals">
+            <summary><span>البوابات <small>اختر بوابتك لتسجيل الدخول</small></span></summary>
+            <div class="portals">
+                <a class="portal employee" asp-controller="Dashboard" asp-action="Login" asp-route-role="Employee">
+                    <div class="portal-head"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="6.5" r="4" /><path d="M3.5 21v-2a8.5 6 0 0 1 17 0v2Z" /></svg></span><h2>بوابة الموظف</h2></div>
+                    <p>قدّم طلباتك وتابع حالتها وإنجازاتك.</p>
+                    <div class="portal-link"><span>الدخول للبوابة</span><span class="arrow" aria-hidden="true">←</span></div>
+                </a>
+                <a class="portal manager" asp-controller="Dashboard" asp-action="Login" asp-route-role="Manager">
+                    <div class="portal-head"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="3" /><path d="M8 7V4q0-1 1-1h6q1 0 1 1v3M2 12q10 4 20 0M12 13v3" /></svg></span><h2>المدير المباشر</h2></div>
+                    <p>راجع طلبات فريقك وسجّل قراراتك.</p>
+                    <div class="portal-link"><span>الدخول للبوابة</span><span class="arrow" aria-hidden="true">←</span></div>
+                </a>
+                <a class="portal hr" asp-controller="Dashboard" asp-action="Login" asp-route-role="HR">
+                    <div class="portal-head"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V13M12 20V8M20 20V3" /></svg></span><h2>الموارد البشرية</h2></div>
+                    <p>تابع استقرار الموظفين وتقارير الشركة.</p>
+                    <div class="portal-link"><span>الدخول للبوابة</span><span class="arrow" aria-hidden="true">←</span></div>
+                </a>
 
-        </section>
+            </div>
+        </details>
         <section class="milestones" id="achievements" aria-labelledby="milestone-title">
             <div class="company-heading">
                 <h2 id="milestone-title">إنجازات الشركة</h2>
@@ -1040,7 +1238,6 @@
                 <summary>عن المنصة</summary>
                 <div class="about">
                     <div><h2>خدمات الموظفين وإدارة الفريق</h2><p>يتابع الموظف طلباته، ويراجع المدير قرارات الفريق، ويطّلع قسم الموارد البشرية على مؤشرات الاستقرار الوظيفي.</p></div>
-                    <a class="btn" asp-controller="Dashboard" asp-action="Login">الدخول إلى حسابك <span class="arrow" aria-hidden="true">←</span></a>
                 </div>
             </details>
         </div>
@@ -1054,18 +1251,41 @@
         (() => {
           'use strict';
           document.documentElement.classList.add('js');
+          const theme = document.getElementById('themeSwitch');
+          const root = document.documentElement;
+          function applyTheme(value) {
+            const light = value === 'light';
+            root.dataset.theme = light ? 'light' : 'dark';
+            theme.textContent = light ? 'الوضع الليلي' : 'الوضع النهاري';
+            document.querySelector('meta[name="theme-color"]').content = light ? '#f4f7fc' : '#0f192e';
+          }
+          applyTheme(root.dataset.theme);
+          theme.hidden = false;
+          theme.onclick = () => {
+            applyTheme(root.dataset.theme === 'light' ? 'dark' : 'light');
+            try { localStorage.setItem('smarthr_theme_v1',root.dataset.theme); } catch {}
+          };
+          window.addEventListener('storage',e=>{if(e.key==='smarthr_theme_v1')applyTheme(e.newValue);});
+          window.addEventListener('pageshow',()=> {
+            try {applyTheme(localStorage.getItem('smarthr_theme_v1'));} catch {}
+          });
           const menu = document.getElementById('menuButton');
           const nav = document.getElementById('navigation');
           function setMenu(open) {
             nav.classList.toggle('open',open);
             menu.setAttribute('aria-expanded',String(open));
             menu.setAttribute('aria-label',open?'إغلاق القائمة':'فتح القائمة');
-            menu.textContent = open?'×':'☰';
+            menu.textContent = open?'× إغلاق':'☰ القائمة';
           }
           menu.onclick = () => setMenu(!nav.classList.contains('open'));
           document.addEventListener('keydown',e=>{
             if(e.key==='Escape' && nav.classList.contains('open')){setMenu(false);menu.focus();}
           });
+          function dismiss(e) {
+            if (!menu.contains(e.target) && !nav.contains(e.target)) setMenu(false);
+          }
+          document.addEventListener('click',dismiss);
+          document.addEventListener('focusin',dismiss);
           function selectAnchor(hash) {
             const target = document.getElementById(hash.slice(1));
             if(target && target.tagName==='DETAILS') target.open=true;
@@ -1074,7 +1294,7 @@
               else a.removeAttribute('aria-current');
             });
           }
-          nav.querySelectorAll('a').forEach(a=>a.onclick=()=>{setMenu(false);selectAnchor(a.hash);});
+          nav.querySelectorAll('a').forEach(a=>a.onclick=()=>{setMenu(false);selectAnchor(a.hash);const dest=document.getElementById(a.hash.slice(1));if(dest){dest.tabIndex=-1;dest.focus({preventScroll:true});}});
           window.addEventListener('hashchange',()=>selectAnchor(location.hash));
           selectAnchor(location.hash);
 
@@ -1196,4 +1416,3 @@
         })();
     </script>
 </body>
-</html>

@@ -15,8 +15,8 @@
     var approved = history.Count(x => x.Manager == "Approved");
     var rejected = history.Count(x => x.Manager == "Rejected");
     var count = approved + rejected + pendingCount;
-    var first = (int)Math.Round(360.0 * approved / Math.Max(1, count));
-    var next = (int)Math.Round(360.0 * (approved + pendingCount) / Math.Max(1, count));
+    var first = (int)Math.Round(100.0 * approved / Math.Max(1, count));
+    var next = (int)Math.Round(100.0 * (approved + pendingCount) / Math.Max(1, count));
     var result = TempData["WorkResult"] as string;
     string Risk(string? level) => level?.Trim().ToLowerInvariant() switch
     {
@@ -28,1055 +28,784 @@
     var high = staff.Count(p => Risk(p.Risk) == "مرتفع");
     var measured = staff.Count(p => Risk(p.Risk) != "غير متاح");
 }
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#091322" />
-    <title>لوحة المدير المباشر | SmartHR</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#081322" />
+    <title>إدارة فريقي | SmartHR</title>
+    <script>
+        (() => {
+            let theme = 'dark';
+            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch {}
+            document.documentElement.dataset.theme = theme;
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@@400;600;700;800;900&display=swap" />
     <style>
+        :root {
+            color-scheme: dark;
+            --page: #081322;
+            --panel: #11233a;
+            --soft: #0d1d31;
+            --line: #304867;
+            --ink: #f5f8ff;
+            --muted: #bdcde6;
+            --accent: #ffd38c;
+            --gold: #ffda92;
+            --wash: #18468050;
+            --shadow: 0 15px 38px #020b1c24
+        }
+
+            :root[data-theme=light] {
+                color-scheme: light;
+                --page: #f2f6fc;
+                --panel: #fff;
+                --soft: #edf4fe;
+                --line: #d6e1ee;
+                --ink: #122643;
+                --muted: #465d79;
+                --accent: #804913;
+                --gold: #8a4b05;
+                --wash: #d8e8ff;
+                --shadow: 0 12px 36px #1836670d
+            }
 
         * {
             box-sizing: border-box
         }
 
-        html {
-            scroll-behavior: smooth;
-            scroll-padding-top: 20px
+        [hidden], dialog:not([open]) {
+            display: none !important
         }
 
         body {
-            --bg: #071636;
-            --card: #102b60;
-            --edge: #24457b;
-            --accent: #d6e6ff;
-            --banner: #2058ce;
-            --muted: #c1d2ed;
-            --tag: #1e407f;
             margin: 0;
-            color: white;
-            background: var(--bg);
-            font: 16px/1.85 "Cairo","Segoe UI",Tahoma,sans-serif
+            min-height: 100vh;
+            color: var(--ink);
+            background: radial-gradient(ellipse at 70% 0,var(--wash),transparent 58%),var(--page);
+            font: 15px/1.8 Cairo,Tahoma,Arial,sans-serif
         }
 
-            body.navy {
-                --bg: #091322;
-                --card: #122238;
-                --edge: #263d59;
-                --accent: #ffd38c;
-                --banner: #203b5e;
-                --muted: #c1ccdf;
-                --tag: #21334b
-            }
-
-        main {
-            max-width: 1400px;
-            width: 94%;
-            margin: auto;
-            padding-bottom: 48px
-        }
-
-        nav, header, form, .legend {
-            display: flex;
-            align-items: center;
-            gap: 18px;
-            flex-wrap: wrap
-        }
-
-        nav {
-            border-bottom: 1px solid var(--edge);
-            padding: 17px 0;
-            margin-bottom: 22px
-        }
-
-            nav b {
-                font-size: 24px;
-                color: var(--accent);
-                margin-inline-end: auto
-            }
-
-        a {
-            color: inherit;
-            text-decoration: none
-        }
-
-        nav a:hover {
-            color: var(--accent)
-        }
-
-        header, article, .shortcuts a, [role=status] {
-            background: var(--card);
-            border: 1px solid var(--edge);
-            border-radius: 19px;
-            padding: 23px;
-            min-width: 0
-        }
-
-        header {
-            position: relative;
-            isolation: isolate;
-            overflow: hidden;
-            justify-content: space-between;
-            background: linear-gradient(110deg,var(--banner),var(--card));
-            padding: 32px
-        }
-
-            header:before {
-                content: "";
-                position: absolute;
-                inset: -105% 23% -140% 10%;
-                background: repeating-radial-gradient(ellipse at center,transparent 0 6px,var(--accent) 7px,transparent 8px);
-                transform: rotate(-17deg);
-                opacity: .1;
-                animation: drift 11s infinite alternate ease-in-out;
-                z-index: -1
-            }
-
-        h1, h2, p {
+        h1, h2, h3, p, ul, ol, form {
             margin: 0
         }
 
-        h1 {
-            font-size: clamp(24px,3vw,34px)
-        }
-
-        h2 {
-            font-size: 19px;
-            margin-bottom: 14px
-        }
-
-        small, header span, p, label {
-            color: var(--muted)
-        }
-
-        small {
-            font-size: 15px
-        }
-
-        section, .split {
-            display: grid;
-            gap: 16px;
-            grid-template-columns: repeat(4,1fr)
-        }
-
-        .split {
-            grid-template-columns: 1.9fr 1fr
-        }
-
-        main > *, details form {
-            margin-top: 18px
-        }
-
-        nav {
-            margin-top: 0
-        }
-
-        strong {
-            display: block;
-            font-size: 32px
-        }
-
-        article, .shortcuts a, button, .cta {
-            transition: transform .22s,box-shadow .22s,border-color .22s
-        }
-
-        .tiles article {
-            animation: arrive .48s both;
-            position: relative
-        }
-
-            .tiles article:after {
-                content: "";
-                position: absolute;
-                bottom: 24px;
-                left: 24px;
-                width: 38px;
-                height: 33px;
-                background: repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 9px);
-                clip-path: polygon(0 60%,25% 28%,50% 50%,100% 0,100% 100%,0 100%);
-                opacity: .7
-            }
-
-            .tiles article:last-child strong, .legend span:last-child {
-                color: #ff9b9b
-            }
-
-        .legend span:first-child {
-            color: var(--accent)
-        }
-
-        .legend span:nth-child(2) {
-            color: #78c2ff
-        }
-
-        .shortcuts a {
-            color: var(--accent);
-            font-weight: 700;
-            padding: 16px
-        }
-
-            .shortcuts a:after {
-                content: "←";
-                float: left
-            }
-
-        button, .cta {
-            background: var(--accent);
-            color: #081a36;
+        a, button {
+            color: inherit;
+            text-decoration: none;
             font: inherit;
-            font-weight: bold;
-            cursor: pointer;
-            border: none;
-            padding: 8px 19px;
-            border-radius: 10px
+            font-weight: 700;
+            cursor: pointer
         }
 
-        .danger {
-            background: #ffc0bc;
-            color: #641419
+        button {
+            border: 0;
+            background: none;
+            padding: 0
         }
 
-        button:hover, .cta:hover, .shortcuts a:hover, .tiles article:hover {
-            translate: 0 -3px;
-            box-shadow: 0 12px 24px #010c2244;
-            border-color: var(--accent)
-        }
-
-        .ring {
-            margin: 10px auto 22px;
-            border-radius: 50%;
-            display: grid;
-            place-items: center;
-            width: 166px;
-            aspect-ratio: 1;
-            background: conic-gradient(var(--accent) var(--ok),#78c2ff var(--ok) var(--next),#ff9b9b var(--next));
-            animation: arrive .6s
-        }
-
-            .ring strong {
-                background: var(--card);
-                border-radius: 50%;
-                width: 81%;
-                aspect-ratio: 1;
-                display: grid;
-                place-items: center
-            }
-
-        .legend {
-            justify-content: space-around;
-            font-size: 14px
-        }
-
-        summary, article p {
-            padding: 12px 0;
-            border-bottom: 1px solid var(--edge);
-            overflow-wrap: anywhere
-        }
-
-        summary {
-            cursor: pointer;
-            font-weight: 600
-        }
-
-        em {
-            font-style: normal;
-            color: var(--accent);
-            font-size: 14px;
-            float: left
-        }
-
-        details[open] {
-            background: var(--tag);
-            border-radius: 12px;
-            padding: 12px;
-            animation: arrive .25s
-        }
-
-        form {
-            align-items: end;
-            gap: 12px
-        }
-
-        label {
-            flex: 1 1 215px;
-            min-width: 0
-        }
-
-        input, select {
-            display: block;
-            width: 100%;
-            padding: 9px 12px;
-            border: 1px solid var(--edge);
-            border-radius: 9px;
-            background: var(--bg);
-            color: white;
-            font: inherit
-        }
-
-            input[type=hidden] {
-                display: none
-            }
-
-        #find {
-            max-width: 400px
+        button, a {
+            transition: background .2s,border-color .2s,transform .2s
         }
 
         :focus-visible {
-            outline: 3px solid #83d4ff;
-            outline-offset: 3px
+            outline: 3px solid var(--accent);
+            outline-offset: 4px
         }
 
-        @@keyframes arrive {
+        .wrap {
+            width: min(1100px,92%);
+            margin-inline: auto
+        }
+
+        header {
+            background: var(--panel);
+            border-bottom: 1px solid var(--line)
+        }
+
+        .bar, .tools, .profile, .dialog-head, .mail-head, .mail-filters {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px
+        }
+
+        .bar {
+            padding-block: 16px;
+            min-height: 82px;
+            font-size: 13px
+        }
+
+        .brand {
+            font: 900 23px Arial,sans-serif;
+            letter-spacing: -1px
+        }
+
+            .brand span, .tools form button:hover {
+                color: var(--accent)
+            }
+
+        .tools {
+            margin-inline-start: auto;
+            gap: 20px
+        }
+
+        .back, #themeSwitch, .close, .mail-filters button {
+            padding: 9px 15px;
+            background: var(--soft);
+            border: 1px solid var(--line);
+            border-radius: 12px
+        }
+
+        .back, .mail-filters [aria-pressed=true] {
+            background: #23476f;
+            border-color: #23476f;
+            color: white
+        }
+
+            .back:hover, #themeSwitch:hover, .close:hover, .mail-filters button:hover {
+                border-color: var(--accent)
+            }
+
+        .profile {
+            margin: clamp(24px,5vw,48px) 0 28px;
+            padding: clamp(26px,5vw,56px);
+            position: relative;
+            overflow: hidden;
+            isolation: isolate;
+            gap: 22px;
+            background: linear-gradient(115deg,#0b1d34,#24486e);
+            color: white;
+            border: 1px solid #ffffff21;
+            border-radius: 26px;
+            box-shadow: var(--shadow)
+        }
+
+            .profile:before, .profile:after {
+                content: "";
+                position: absolute;
+                left: -75px;
+                top: 50%;
+                width: 355px;
+                height: 355px;
+                border: 1px solid #ffce805e;
+                border-radius: 50%;
+                transform: translateY(-50%);
+                box-shadow: 0 0 0 30px #ffd48d0c,0 0 0 62px #ffd48d0a;
+                z-index: -1
+            }
+
+            .profile:after {
+                width: 245px;
+                height: 245px;
+                left: -20px;
+                animation: pulse 6s ease-in-out infinite alternate
+            }
+
+        .choices {
+            display: grid;
+            grid-template-columns: repeat(2,minmax(0,1fr));
+            gap: 18px
+        }
+
+        .choice {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            text-align: right;
+            gap: 12px;
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 22px;
+            padding: 26px;
+            box-shadow: var(--shadow);
+            animation: enter .3s ease-out
+        }
+
+            .choice:hover {
+                transform: translateY(-4px);
+                border-color: var(--accent)
+            }
+
+            .choice b {
+                font-size: 19px;
+                font-weight: 800
+            }
+
+            .choice small {
+                color: var(--muted);
+                font-weight: 600;
+                font-size: 14px
+            }
+
+            .choice .action {
+                margin-top: auto;
+                width: 100%;
+                border-top: 1px solid var(--line);
+                padding-top: 14px;
+                color: var(--accent);
+                font-size: 14px
+            }
+
+        .action i {
+            float: left;
+            font-style: normal;
+            font-size: 18px
+        }
+
+        dialog {
+            padding: 0;
+            margin: auto;
+            width: min(680px,94vw);
+            max-height: 86vh;
+            max-height: 86dvh;
+            background: var(--panel);
+            color: var(--ink);
+            border: 1px solid var(--line);
+            border-radius: 22px;
+            overscroll-behavior: contain;
+            box-shadow: 0 25px 88px #0005
+        }
+
+            dialog[open] {
+                animation: enter .22s ease-out
+            }
+
+        body:has(dialog[open]) {
+            overflow: hidden
+        }
+
+        dialog::backdrop {
+            background: #030f25b8;
+            backdrop-filter: blur(6px)
+        }
+
+        .dialog-head {
+            position: sticky;
+            top: 0;
+            background: var(--panel);
+            padding: 16px 22px;
+            border-bottom: 1px solid var(--line);
+            justify-content: space-between
+        }
+
+        h2 {
+            font-size: 19px
+        }
+
+        .close {
+            font-size: 13px
+        }
+
+        .content {
+            padding: 22px;
+            overflow-wrap: anywhere
+        }
+
+        .profile {
+            margin-bottom: 22px
+        }
+
+            .profile p:first-child {
+                color: #ffd38c;
+                font-weight: 800
+            }
+
+        .choices {
+            padding-bottom: 22px
+        }
+
+        .choice {
+            gap: 7px
+        }
+
+            .choice b {
+                display: flex;
+                align-items: center;
+                gap: 12px
+            }
+
+            .choice em {
+                font: 700 14px Arial,sans-serif;
+                background: var(--soft);
+                color: var(--accent);
+                border-radius: 10px;
+                padding: 8px 11px
+            }
+
+            .choice .action {
+                margin-top: 10px
+            }
+
+            .choice:hover {
+                border-color: var(--accent)
+            }
+
+            .choice .action i {
+                font-style: normal
+            }
+
+        [role=status], .hint {
+            padding: 14px 18px;
+            border-radius: 14px;
+            margin-bottom: 20px;
+            background: var(--panel);
+            color: var(--muted);
+            font-size: 14px
+        }
+
+        [role=status] {
+            border-inline-start: 4px solid var(--accent)
+        }
+
+        .hint {
+            background: transparent;
+            padding-inline: 0
+        }
+
+        .titlebar, .actions, .line, .legend {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap
+        }
+
+        dialog {
+            width: min(960px,94vw);
+            max-height: 90dvh
+        }
+
+        #message, #inbox {
+            width: min(580px,94vw)
+        }
+
+        .titlebar, .dialog-head {
+            padding: 16px 22px;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: var(--panel);
+            border-bottom: 1px solid var(--line)
+        }
+
+        .tools-grid, .row {
+            display: grid;
+            align-items: center;
+            gap: 12px
+        }
+
+        .tools-grid {
+            grid-template-columns: 2fr 1fr 1fr;
+            margin: 0 0 14px
+        }
+
+        .row {
+            grid-template-columns: 1.35fr 1.15fr auto auto
+        }
+
+        .line, .row {
+            padding: 17px 0;
+            border-bottom: 1px solid var(--line);
+            overflow-wrap: anywhere
+        }
+
+            .line:last-child, .row:last-child {
+                border: 0
+            }
+
+            .line > div {
+                flex: 1;
+                min-width: 0
+            }
+
+            .line p, .dialog-note {
+                white-space: pre-wrap
+            }
+
+            .row small, .line small, .content > small, form small {
+                display: block;
+                color: var(--muted);
+                font-size: 13px
+            }
+
+        .actions {
+            gap: 6px
+        }
+
+            .actions button, #send, #printReport {
+                padding: 9px 14px;
+                background: #ffd38c;
+                border: 1px solid transparent;
+                border-radius: 11px;
+                color: #132238;
+                font-size: 14px
+            }
+
+            .actions .ghost {
+                background: var(--soft);
+                color: var(--accent);
+                border-color: var(--line)
+            }
+
+            .actions button:hover, #send:hover, #printReport:hover {
+                transform: translateY(-2px)
+            }
+
+        .tag {
+            background: var(--soft);
+            border-radius: 20px;
+            padding: 6px 12px;
+            font-size: 13px;
+            color: var(--muted)
+        }
+
+            .tag.high {
+                background: #8a2036;
+                color: white
+            }
+
+            .tag.medium {
+                color: var(--gold)
+            }
+
+            .tag.low {
+                color: var(--accent)
+            }
+
+        input, select, textarea {
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            border: 1px solid var(--line);
+            padding: 11px;
+            border-radius: 11px;
+            color: var(--ink);
+            background: var(--soft);
+            font: inherit;
+            font-size: 14px
+        }
+
+            input::placeholder {
+                color: var(--muted)
+            }
+
+        textarea {
+            resize: vertical
+        }
+
+        #messageForm {
+            padding: 22px;
+            display: grid;
+            gap: 14px
+        }
+
+            #messageForm label {
+                display: grid;
+                gap: 6px;
+                font-weight: 700
+            }
+
+            #messageForm select, #messageForm textarea {
+                font-weight: 400
+            }
+
+        #staffEmpty, .content > small {
+            margin-top: 16px
+        }
+
+        .tiles {
+            display: grid;
+            grid-template-columns: repeat(4,1fr);
+            gap: 10px;
+            margin-block: 18px
+        }
+
+            .tiles article, .legend {
+                background: var(--soft);
+                padding: 15px;
+                border-radius: 14px
+            }
+
+            .tiles strong {
+                display: block;
+                font-size: 23px;
+                color: var(--accent)
+            }
+
+        .legend {
+            font-size: 14px;
+            justify-content: space-evenly
+        }
+
+            .legend b {
+                margin-inline-start: 6px
+            }
+
+            .legend div:before {
+                content: "";
+                display: inline-block;
+                width: 9px;
+                height: 9px;
+                border-radius: 50%;
+                background: #669fe9;
+                margin-inline-end: 6px
+            }
+
+            .legend div:nth-child(2):before {
+                background: #e4ad52
+            }
+
+            .legend div:last-child:before {
+                background: #ce6378
+            }
+
+        .ring {
+            height: 18px;
+            border-radius: 12px;
+            background: linear-gradient(to left,#669fe9 0 var(--ok),#e4ad52 var(--ok) var(--next),#ce6378 var(--next));
+            margin: 16px 0
+        }
+
+            .ring.empty {
+                background: var(--line)
+            }
+
+        .content h3 {
+            margin-top: 22px;
+            font-size: 17px
+        }
+
+        .report-head {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px
+        }
+
+        .print-staff {
+            display: none
+        }
+
+        @@keyframes enter {
             from {
                 opacity: 0;
                 transform: translateY(8px)
             }
+        }
 
+        @@keyframes pulse {
             to {
-                opacity: 1;
-                transform: none
+                transform: translateY(-50%) scale(1.12)
             }
         }
 
-        @@keyframes drift {
-            to {
-                transform: translateX(10%) rotate(-8deg)
-            }
-        }
-
-        @@media(max-width:900px) {
-            .split {
-                grid-template-columns: 1fr
-            }
-
-            section {
+        @@media(max-width:780px) {
+            .row, .tiles, .tools-grid {
                 grid-template-columns: repeat(2,minmax(0,1fr))
             }
 
-            nav {
-                gap: 12px;
-                font-size: 14px
-            }
-
-                nav b {
-                    width: 100%
+                .tools-grid input {
+                    grid-column: 1/-1
                 }
 
-            article, header {
-                padding: 15px
+            .actions {
+                justify-content: flex-start
             }
 
-            em {
-                display: block;
-                float: none
+            .tag {
+                justify-self: start
             }
 
-            .tiles article:after {
-                display: none
+            .choices {
+                gap: 12px
+            }
+
+            .choice {
+                padding: 18px
+            }
+
+            input, textarea, select {
+                font-size: 16px
             }
         }
 
-        @@media(max-width:450px) {
-            section {
-                gap: 8px
+        @@media(max-width:590px) {
+            .bar {
+                justify-content: space-between
             }
 
-            .shortcuts a {
-                font-size: 14px;
-                padding: 10px
+            .tools {
+                width: 100%;
+                justify-content: space-between
             }
 
-                .shortcuts a:after {
-                    display: none
-                }
+            .choices, .row, .tools-grid {
+                grid-template-columns: 1fr
+            }
+
+            .titlebar, .dialog-head, .content, #messageForm {
+                padding: 14px
+            }
+
+            .profile:before, .profile:after {
+                opacity: .35
+            }
+
+            h2, .choice b {
+                font-size: 17px
+            }
+
+            .line {
+                display: grid;
+                grid-template-columns: 1fr
+            }
+
+            .legend {
+                align-items: stretch;
+                flex-direction: column
+            }
         }
 
         @@media(prefers-reduced-motion:reduce) {
-            *, :before {
-                transition: none !important;
-                animation: none !important;
-                scroll-behavior: auto !important
-            }
-        }
-
-        @@media print {
-            nav, form, button, .shortcuts, #find, #notify, #new, header:before {
-                display: none !important
-            }
-
             * {
-                color: black !important;
-                background: white !important;
-                animation: none !important
-            }
-
-            article {
-                break-inside: avoid
-            }
-        }
-
-        body {
-            font-family: "IBM Plex Sans Arabic",Tahoma,sans-serif;
-            color-scheme: dark
-        }
-
-        main {
-            max-width: 1360px
-        }
-
-        nav b {
-            display: flex;
-            align-items: center;
-            gap: 10px
-        }
-
-        .logo {
-            display: inline-block;
-            width: 25px;
-            height: 28px;
-            background: var(--accent);
-            clip-path: polygon(0 50%,22% 50%,22% 100%,39% 100%,39% 0,61% 0,61% 100%,78% 100%,78% 28%,100% 28%,100% 100%,0 100%)
-        }
-
-        nav a {
-            font-size: 14px;
-            font-weight: 600
-        }
-
-        nav form {
-            margin: 0
-        }
-
-        nav button, .ghost {
-            background: transparent;
-            border: 1px solid #7196d4;
-            color: #e2edff
-        }
-
-        header small {
-            font-size: 16px;
-            color: #fff
-        }
-
-        header h1 {
-            font-size: clamp(26px,3vw,36px)
-        }
-
-        .tiles article:nth-child(2) {
-            --accent: #ffbc6a
-        }
-
-        .tiles article:nth-child(3) {
-            --accent: #86cbff
-        }
-
-        .tiles article:last-child {
-            --accent: #ffa3a8
-        }
-
-        .tiles article:after {
-            background: repeating-linear-gradient(90deg,var(--accent) 0 4px,transparent 4px 9px)
-        }
-
-        .tiles strong {
-            font-variant-numeric: tabular-nums
-        }
-
-        .ring strong {
-            font-size: 27px
-        }
-
-        .risk {
-            height: 8px;
-            border-radius: 8px;
-            background: #294c88;
-            margin: 12px 0;
-            overflow: hidden
-        }
-
-            .risk i {
-                height: 100%;
-                display: block;
-                background: #ff969b;
-                transform-origin: right;
-                animation: grow .85s ease-out
-            }
-
-        @@keyframes grow {
-            from {
-                transform: scaleX(0)
-            }
-        }
-
-        .line, .row, .actions, .titlebar {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 12px;
-            justify-content: space-between
-        }
-
-        .line {
-            padding: 14px 0;
-            border-bottom: 1px solid var(--edge)
-        }
-
-            .line > div, .row > div, .titlebar > div {
-                min-width: 0;
-                overflow-wrap: anywhere
-            }
-
-            .line button, .row button, .actions button, nav button {
-                font-size: 14px;
-                padding: 7px 14px
-            }
-
-            .line small, .row small {
-                display: block
-            }
-
-            .line button {
-                margin-inline-start: auto
-            }
-
-        .scroll {
-            max-height: 395px;
-            overflow-y: auto;
-            padding-inline-end: 8px;
-            scrollbar-color: #4165a2 transparent
-        }
-
-        .tag {
-            background: #1e407f;
-            border-radius: 30px;
-            padding: 3px 12px;
-            font-size: 13px;
-            color: #dfedff
-        }
-
-        .pause {
-            background: #542e43;
-            color: #ffcbce
-        }
-
-        .titlebar h2, .line h2 {
-            margin: 0
-        }
-
-        .row {
-            padding: 15px 0;
-            display: grid;
-            grid-template-columns: 1.35fr 1fr 100px auto;
-            border-bottom: 1px solid var(--edge)
-        }
-
-            .row:hover {
-                background: #163872
-            }
-
-            .row .actions {
-                justify-content: flex-start;
-                gap: 8px
-            }
-
-            .row .tag {
-                width: fit-content
-            }
-
-        .tools {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-            margin: 16px 0
-        }
-
-            .tools input {
-                flex: 2 1 220px
-            }
-
-            .tools select {
-                flex: 1 1 160px
-            }
-
-        [hidden] {
-            display: none !important
-        }
-
-        dialog {
-            background: var(--card);
-            color: #fff;
-            border: 1px solid #4274bc;
-            border-radius: 21px;
-            padding: 25px;
-            width: min(680px,94vw);
-            max-height: 90dvh;
-            overflow: auto;
-            box-shadow: 0 24px 80px #02091999
-        }
-
-            dialog[open] {
-                animation: arrive .2s
-            }
-
-            dialog::backdrop {
-                background: #030d24ba;
-                backdrop-filter: blur(5px)
-            }
-
-            dialog form {
-                margin-top: 14px
-            }
-
-            dialog h2 {
-                margin: 0
-            }
-
-            dialog p {
-                white-space: pre-wrap;
-                overflow-wrap: anywhere;
-                margin: 12px 0
-            }
-
-            dialog .actions, form .wide {
-                flex-basis: 100%
-            }
-
-            dialog .actions {
-                border-top: 1px solid #365996;
-                padding-top: 16px
-            }
-
-        textarea {
-            width: 100%;
-            display: block;
-            color: white;
-            background: var(--bg);
-            border-radius: 12px;
-            border: 1px solid var(--edge);
-            font: inherit;
-            padding: 12px;
-            resize: vertical
-        }
-
-        input, select, textarea {
-            color: #fff
-        }
-
-        label {
-            display: block;
-            font-size: 15px
-        }
-
-        .close {
-            padding: 4px 12px;
-            font-size: 20px
-        }
-
-        footer {
-            padding: 28px 0;
-            color: var(--muted)
-        }
-
-        .shortcuts button, .shortcuts a {
-            background: var(--card);
-            color: var(--accent);
-            padding: 16px;
-            text-align: right;
-            font-size: 15px;
-            border-radius: 16px;
-            border: 1px solid var(--edge)
-        }
-
-            .shortcuts button:after {
-                content: '←';
-                float: left
-            }
-
-            .shortcuts button:hover {
-                border-color: var(--accent)
-            }
-
-        [role=status] {
-            border-color: #89c5ff;
-            color: white
-        }
-
-        @@media(max-width:850px) {
-            .row {
-                grid-template-columns: 1fr 1fr
-            }
-
-                .row .actions {
-                    grid-column: 1/-1
-                }
-
-                .row .tag {
-                    grid-area: 1/2;
-                    justify-self: end
-                }
-
-                .row > div:nth-child(2) {
-                    grid-column: 1/-1
-                }
-
-            nav b {
-                width: auto
-            }
-        }
-
-        @@media(max-width:520px) {
-            .tiles small {
-                font-size: 13px
-            }
-
-            .row {
-                gap: 6px
-            }
-
-            #teamRequests .line .tag {
-                display: none
-            }
-
-            .shortcuts button, .shortcuts a {
-                font-size: 13px;
-                padding: 12px
-            }
-
-                .shortcuts button:after {
-                    display: none
-                }
-
-            header {
-                padding: 20px
-            }
-
-            dialog {
-                padding: 17px
-            }
-        }
-
-        @@media(prefers-reduced-motion:reduce) {
-            header:before, .risk i, dialog[open] {
-                animation: none
-            }
-        }
-
-        body.navy {
-            --bg: #091322;
-            --card: #122238;
-            --edge: #293f5b;
-            --accent: #ffd38c;
-            --banner: #203b5e;
-            --muted: #c1d1e5;
-            --tag: #21344e
-        }
-
-        nav a[aria-current], nav a:hover, .titlebar a, header small {
-            color: var(--accent)
-        }
-
-        nav a[aria-current] {
-            box-shadow: 0 2px var(--accent)
-        }
-
-        header {
-            background: radial-gradient(ellipse at 25% 10%,#ffffff0f,transparent 45%),linear-gradient(112deg,#284768,#10213b 88%)
-        }
-
-            header:before {
-                opacity: .16
-            }
-
-        .ghost, nav button {
-            border-color: #526880
-        }
-
-        .tag {
-            color: #ffe0aa;
-            background: #413729
-        }
-
-        .low {
-            background: #203d5b;
-            color: #aad9ff
-        }
-
-        .high {
-            color: #ffc1c1;
-            background: #532c3b
-        }
-
-        .row:hover {
-            background: #182e47
-        }
-
-        .row {
-            grid-template-columns: 1.4fr 1fr 1fr auto
-        }
-
-        .scroll {
-            scrollbar-color: #526880 transparent
-        }
-
-        .ring {
-            width: 160px
-        }
-
-            .ring.empty {
-                background: var(--edge)
-            }
-
-        .legend {
-            display: grid;
-            gap: 8px
-        }
-
-            .legend div {
-                display: flex;
-                gap: 9px;
-                align-items: center;
-                color: var(--muted)
-            }
-
-                .legend div:before {
-                    content: "";
-                    width: 9px;
-                    height: 9px;
-                    background: var(--accent);
-                    border-radius: 50%
-                }
-
-                .legend div:nth-child(2):before {
-                    background: #78c2ff
-                }
-
-                .legend div:last-child:before {
-                    background: #ff9b9b
-                }
-
-            .legend b {
-                margin-inline-start: auto;
-                color: white
-            }
-
-        .line > div {
-            flex: 1 1 160px
-        }
-
-        .line .tag {
-            display: inline-block
-        }
-
-        #managerRequestSearch {
-            margin: 16px 0 4px
-        }
-
-        #history small {
-            overflow-wrap: anywhere
-        }
-
-        #teamRequests .scroll {
-            max-height: 260px
-        }
-
-        #review a {
-            color: var(--accent)
-        }
-
-        .dialog-note {
-            white-space: pre-wrap
-        }
-
-        .row, .line {
-            break-inside: avoid
-        }
-
-        #reportDate {
-            display: none
-        }
-
-        @@media(max-width:850px) {
-            .row {
-                grid-template-columns: 1fr 1fr
-            }
-
-                .row > div:nth-child(2) {
-                    grid-column: 2;
-                    grid-row: 1
-                }
-
-                .row .tag {
-                    grid-area: auto;
-                    justify-self: start
-                }
-
-                .row .actions {
-                    grid-column: auto
-                }
-        }
-
-        @@media(max-width:510px) {
-            .row .actions {
-                grid-column: 1/-1
-            }
-
-            #teamRequests .line .tag {
-                display: none
-            }
-
-            .row > div:nth-child(2) {
-                text-align: left
+                animation: none !important;
+                transition: none !important
             }
         }
 
         @@media print {
-            body {
-                font-size: 12px;
-                color-scheme: light
+            body, body:has(dialog[open]) {
+                overflow: visible;
+                background: white;
+                color: black;
+                --muted: #333;
+                --ink: black;
+                --accent: black;
+                --soft: white;
+                --line: #bbb
             }
 
-            #reportDate {
-                display: block
-            }
-
-            .tools, .actions, .ring, dialog, footer, #inbox, .titlebar a, .tiles article:after, #managerRequestSearch, [role=status], #managerSearchEmpty, #staffEmpty {
+            header, main, button, dialog:not(#report), #report .dialog-head, .ring, .dialog-note {
                 display: none !important
             }
 
-            .scroll, #teamRequests .scroll {
+            #report[open] {
+                position: static;
+                display: block;
+                inset: auto;
                 overflow: visible;
-                max-height: none
+                width: 100%;
+                max-width: none;
+                height: auto;
+                max-height: none;
+                margin: 0;
+                background: white;
+                color: black;
+                border: 0;
+                box-shadow: none
             }
 
-            .row[hidden], .line[hidden] {
-                display: grid !important
+            #report::backdrop {
+                background: none;
+                backdrop-filter: none
             }
 
-            article {
-                break-inside: auto;
-                padding: 10px
+            .print-staff {
+                display: block
             }
 
             .tiles {
                 grid-template-columns: repeat(4,1fr)
             }
 
-            .split {
-                grid-template-columns: 1fr
+            .line, .tiles {
+                break-inside: avoid
             }
 
-            .row {
-                grid-template-columns: 2fr 1fr 1fr
-            }
-
-            .line {
-                padding: 6px 0
-            }
-
-            .row .tag {
-                grid-area: auto
-            }
-
-            #history .dialog-note {
-                display: none
+            .tag.high {
+                color: black;
+                background: white
             }
         }
     </style>
 </head>
-<body class="navy">
-    <main>
-        <nav aria-label="تنقل المدير">
-            <b dir="ltr">SmartHR <i class="logo" aria-hidden="true"></i></b>
-            <a href="#overview">نظرة عامة</a>
-            <a href="#teamRequests">طلبات الفريق (@pendingCount)</a>
-            <a href="#staff">أعضاء الفريق</a>
-            <a href="#history">سجل القرارات</a>
-            <a href="#inbox">الوارد (@(board?.Inbox.Length ?? 0))</a>
-            <form method="post" action="@Url.Action("Logout","Dashboard")">
-                @Html.AntiForgeryToken()
-                <button type="submit">تسجيل الخروج</button>
-            </form>
-        </nav>
-        <header id="overview">
-            <div>
-                <small>@Model.ManagerName</small>
-                <h1>لوحة المدير المباشر</h1>
-                <span>متابعة أداء الفريق والمراجعة الأولية للطلبات</span>
-                <p id="reportDate">تقرير الفريق · @DateTime.Today.ToString("yyyy/MM/dd")</p>
+<body>
+    <header>
+        <div class="wrap bar">
+            <a class="back" href="@Url.Action("Index", "Dashboard")"><span aria-hidden="true">→</span> العودة للنظرة العامة</a>
+            <span class="brand" dir="ltr">Smart<span>HR</span></span>
+            <div class="tools">
+                <button type="button" id="themeSwitch">الوضع النهاري</button>
+                <form method="post" action="@Url.Action("Logout","Dashboard")">
+                    @Html.AntiForgeryToken()
+                    <button type="submit">تسجيل الخروج</button>
+                </form>
             </div>
-            <button type="button" id="printReport">طباعة تقرير الفريق ↓</button>
-        </header>
+        </div>
+    </header>
+    <main class="wrap">
+
+        <section class="profile" aria-labelledby="managerName">
+            <div>
+                <p>المدير المباشر</p>
+                <h1 id="managerName">@Model.ManagerName</h1>
+                <p>إدارة الفريق ومتابعة الأداء</p>
+            </div>
+        </section>
         @if (!string.IsNullOrWhiteSpace(result))
         {
             <p role="status">@result</p>
         }
         @if (!canWrite)
         {
-            <p role="status">وضع العرض فقط. إجراءات الفريق متاحة لحساب المدير المباشر.</p>
+            <p role="status">وضع العرض فقط. التقييم وإرسال التنبيهات متاحان للمدير المباشر.</p>
         }
-        <section class="tiles" aria-label="مؤشرات الفريق">
-            <article><small>أعضاء الفريق النشطون</small><strong>@Model.TeamSize</strong></article>
-            <article><small>بانتظار المراجعة الأولية</small><strong>@pendingCount</strong></article>
-            <article><small>أيام غياب الفريق هذا الشهر</small><strong>@(staff.Count == 0 ? "—" : staff.Sum(x => x.Absent).ToString())</strong></article>
-            <article><small>خطر مغادرة مرتفع</small><strong>@(measured == 0 ? "—" : high.ToString())</strong></article>
+        @if (board == null)
+        {
+            <p role="status">تعذّر تحميل بيانات الفريق الكاملة. بعض تفاصيل التقرير غير متاحة.</p>
+        }
+        <section class="choices" aria-label="إدارة فريقي">
+            <button type="button" class="choice" aria-haspopup="dialog" aria-controls="staff">
+                <b><em>01</em> أعضاء الفريق</b>
+                <small>@(canWrite ? "ابحث عن موظف لتقييم أدائه أو إرسال تنبيه له." : "استعرض بيانات أعضاء الفريق ومخاطر المغادرة.")</small>
+                <span class="action">عرض الفريق <i aria-hidden="true">←</i></span>
+            </button>
+            <button type="button" class="choice" id="absenceLink" aria-haspopup="dialog" aria-controls="staff">
+                <b><em>02</em> متابعة الغياب</b>
+                <small>اطّلع على أيام الغياب المسجّلة خلال الشهر الحالي.</small>
+                <span class="action">عرض الغياب <i aria-hidden="true">←</i></span>
+            </button>
+            <button type="button" class="choice" aria-haspopup="dialog" aria-controls="inbox">
+                <b><em>03</em> صندوق الوارد</b>
+                <small>التنبيهات والرسائل الواردة إلى حسابك (@(board?.Inbox.Length ?? 0))</small>
+                <span class="action">فتح الوارد <i aria-hidden="true">←</i></span>
+            </button>
+            <button type="button" class="choice" aria-haspopup="dialog" aria-controls="report">
+                <b><em>04</em> تقرير الفريق</b>
+                <small>راجع توزيع الطلبات والقرارات واطبع التقرير.</small>
+                <span class="action">معاينة التقرير <i aria-hidden="true">←</i></span>
+            </button>
         </section>
-        <div class="split">
-            <article id="teamRequests">
-                <div class="titlebar">
-                    <h2>طلبات بانتظار المراجعة الأولية</h2>
-                    @if (canWrite)
-                    {
-                        <a href="@Url.Action("Index", "Dashboard")#managerRequestsCard">التفاصيل والموافقة الجماعية ←</a>
-                    }
-                </div>
-                <input type="search" id="managerRequestSearch" placeholder="بحث برقم الطلب أو اسم الموظف أو نوع الطلب" aria-label="البحث داخل الطلبات" />
-                <div class="scroll" id="managerRequestsList">
-                    @foreach (var request in queue)
-                    {
-                        <div class="line" data-search="@request.Id @request.Name @request.Title @request.Details">
-                            <div><b>@request.Name</b><small>#@request.Id · @request.Title</small></div>
-                            <span class="tag">قيد المراجعة</span>
-                            <button type="button" data-review="@request.Id" data-title="@request.Title" data-person="@request.Name" data-details="@request.Details">مراجعة</button>
-                        </div>
-                    }
-                    @if (board == null && Model.PendingTeamRequests != null)
-                    {
-                        foreach (var text in Model.PendingTeamRequests)
-                        {
-                            <div class="line" data-search="@text">@text</div>
-                        }
-                    }
-                    @if (pendingCount == 0)
-                    {
-                        <p>لا توجد طلبات تحتاج قرارك حاليًا.</p>
-                    }
-                </div>
-                <p id="managerSearchEmpty" hidden>لا توجد طلبات مطابقة للبحث.</p>
-            </article>
-            <article>
-                <h2>حالة طلبات الفريق</h2>
-                <div class="ring @(count == 0 ? "empty" : "")" style="--ok:@(first)deg;--next:@(next)deg" aria-hidden="true"><strong>@count</strong></div>
-                <div class="legend">
-                    <div>موافقات أولية <b>@approved</b></div>
-                    <div>بانتظار المدير <b>@pendingCount</b></div>
-                    <div>مرفوضة أو ملغاة <b>@rejected</b></div>
-                </div>
-            </article>
+        @if (canWrite)
+        {
+            <p class="hint">للموافقة على طلب أو رفضه، ارجع للنظرة العامة واختر «مساحتي» ثم «مراجعة طلبات الفريق».</p>
+        }
+    </main>
+
+    <dialog id="staff" aria-labelledby="staffTitle">
+        <div class="dialog-head">
+            <h2 id="staffTitle">أعضاء فريقي</h2>
+            <button class="close" type="button" data-close>إغلاق ×</button>
         </div>
-        <section class="shortcuts" aria-label="إجراءات سريعة">
-            @if (canWrite && staff.Count > 0)
-            {
-                <button type="button" data-kind="تقييم">تقييم الأداء</button>
-                <button type="button" data-kind="تنبيه">إرسال تنبيه</button>
-            }
-            <a href="#staff" id="absenceLink">متابعة الغياب</a>
-            <a href="#history">سجل القرارات</a>
-        </section>
-        <article id="staff">
-            <div class="titlebar"><h2>أعضاء فريقي</h2><small id="staffCount" aria-live="polite">@staff.Count موظف</small></div>
-            <div class="tools">
+        <div class="content">
+            <p id="staffCount" aria-live="polite">@staff.Count موظف</p>
+            <div class="tools-grid">
                 <input type="search" id="find" placeholder="ابحث بالاسم أو الرقم الوظيفي أو القسم" aria-label="بحث في الفريق" />
                 <select id="risk" aria-label="خطر المغادرة">
                     <option value="">كل مستويات الخطر</option>
@@ -1099,7 +828,7 @@
                          data-member="@member.Name @member.Code @member.Title @member.Department">
                         <div><b>@member.Name</b><small>@member.Code · @member.Title</small></div>
                         <div>@member.Department<small>أيام الغياب هذا الشهر · @member.Absent</small></div>
-                        <span class="tag @(level == "مرتفع" ? "high" : "low")">خطر المغادرة · @level</span>
+                        <span class="tag @(level == "مرتفع" ? "high" : level == "متوسط" ? "medium" : level == "منخفض" ? "low" : "")">خطر المغادرة · @level</span>
                         @if (canWrite)
                         {
                             <div class="actions">
@@ -1112,9 +841,88 @@
             </div>
             <p id="staffEmpty" hidden>لا يوجد موظفون مطابقون.</p>
             <small>تظهر أيام الغياب المسجّلة فقط. «غير متاح» يعني عدم توفر مستوى خطر معروف.</small>
-        </article>
-        <article id="history">
-            <div class="titlebar"><h2>سجل القرارات</h2><small>مرتّب حسب تاريخ تقديم الطلب</small></div>
+
+        </div>
+    </dialog>
+
+    <dialog id="inbox" aria-labelledby="inboxTitle">
+        <div class="dialog-head">
+            <h2 id="inboxTitle">صندوق الوارد</h2>
+            <button class="close" type="button" data-close>إغلاق ×</button>
+        </div>
+        <div class="content">
+            @if (board == null || board.Inbox.Length == 0)
+            {
+                <p>لا توجد رسائل واردة.</p>
+            }
+            else
+            {
+                <div class="scroll">
+                    @foreach (var note in board.Inbox)
+                    {
+                        <div class="line">
+                            <div><b>@note.Kind · @note.From</b><p>@note.Body</p></div>
+                            <small dir="ltr">@note.At.ToString("yyyy-MM-dd HH:mm") UTC</small>
+                        </div>
+                    }
+                </div>
+            }
+
+        </div>
+    </dialog>
+
+    <dialog id="report" aria-labelledby="reportTitle">
+        <div class="dialog-head">
+            <h2 id="reportTitle">تقرير الفريق</h2>
+            <button class="close" type="button" data-close>إغلاق ×</button>
+        </div>
+        <div class="content">
+            <div class="report-head">
+                <b>تقرير الفريق · @Model.ManagerName · @DateTime.Today.ToString("yyyy/MM/dd")</b>
+                <button type="button" id="printReport">طباعة التقرير</button>
+            </div>
+            <section class="tiles" aria-label="مؤشرات الفريق">
+                <article><small>أعضاء الفريق النشطون</small><strong>@Model.TeamSize</strong></article>
+                <article><small>بانتظار المراجعة الأولية</small><strong>@pendingCount</strong></article>
+                <article><small>أيام غياب الفريق هذا الشهر</small><strong>@(staff.Count == 0 ? "—" : staff.Sum(x => x.Absent).ToString())</strong></article>
+                <article><small>خطر مغادرة مرتفع</small><strong>@(measured == 0 ? "—" : high.ToString())</strong></article>
+            </section>
+
+            <div class="print-staff">
+                <h3>أعضاء الفريق</h3>
+                @foreach (var member in staff)
+                {
+                    <div class="line">
+                        <b>@member.Name · @member.Code</b>
+                        <span>@member.Department · الغياب هذا الشهر @member.Absent · خطر المغادرة @Risk(member.Risk)</span>
+                    </div>
+                }
+            </div>
+            <h3>توزيع الطلبات</h3>
+            <div class="ring @(count == 0 ? "empty" : "")" style="--ok:@(first)%;--next:@(next)%" aria-hidden="true"></div>
+            <div class="legend">
+                <div>موافقات أولية <b>@approved</b></div>
+                <div>بانتظار المدير <b>@pendingCount</b></div>
+                <div>مرفوضة أو ملغاة <b>@rejected</b></div>
+            </div>
+
+            <h3>طلبات بانتظار المراجعة الأولية</h3>
+            @foreach (var request in queue)
+            {
+                <div class="line"><b>@request.Name</b><span>#@request.Id · @request.Title</span></div>
+            }
+            @if (board == null && Model.PendingTeamRequests != null)
+            {
+                foreach (var text in Model.PendingTeamRequests)
+                {
+                    <p>@text</p>
+                }
+            }
+            @if (pendingCount == 0)
+            {
+                <p>لا توجد طلبات معلقة.</p>
+            }
+            <h3>سجل القرارات حسب تاريخ تقديم الطلب</h3>
             @if (history.Count == 0)
             {
                 <p>لا توجد قرارات سابقة.</p>
@@ -1136,59 +944,15 @@
                     </div>
                 }
             </div>
-        </article>
-        <article id="inbox">
-            <h2>صندوق الوارد</h2>
-            @if (board == null || board.Inbox.Length == 0)
-            {
-                <p>لا توجد رسائل واردة.</p>
-            }
-            else
-            {
-                <div class="scroll">
-                    @foreach (var note in board.Inbox)
-                    {
-                        <div class="line">
-                            <div><b>@note.Kind · @note.From</b><p>@note.Body</p></div>
-                            <small dir="ltr">@note.At.ToString("yyyy-MM-dd HH:mm") UTC</small>
-                        </div>
-                    }
-                </div>
-            }
-        </article>
-        <footer class="titlebar"><b>SmartHR Enterprise</b><a href="@Url.Action("PublicVisitor", "MultiRole")">العودة للرئيسية العامة ←</a></footer>
-    </main>
-    <dialog id="review" aria-labelledby="reviewTitle">
-        <div class="titlebar"><h2 id="reviewTitle">مراجعة الطلب</h2><button type="button" class="close ghost" aria-label="إغلاق" data-close>×</button></div>
-        <p id="requestBody"></p>
-        <p>الموافقة أولية، ويعود قرار الاعتماد النهائي للموارد البشرية.</p>
-        @if (canWrite)
-        {
-            <a id="detailsLink" href="@Url.Action("Index", "Dashboard")#managerRequestsCard">عرض التواريخ والمبالغ والمرفقات من لوحة الطلبات ←</a>
-        }
-        @if (canWrite)
-        {
-            <form action="@Url.Action("Decide","MultiRole")" method="post" id="decisionForm">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="id" />
-                <input type="hidden" name="hr" value="false" />
-                <label class="wide">
-                    ملاحظة القرار (مطلوبة للرفض)
-                    <textarea name="note" rows="3" maxlength="500"></textarea>
-                </label>
-                <div class="actions">
-                    <button type="submit" name="choice" value="Approved">موافقة وإحالة للموارد البشرية</button>
-                    <button type="submit" name="choice" value="Rejected" class="danger">رفض الطلب</button>
-                </div>
-            </form>
-        }
+
+        </div>
     </dialog>
     @if (canWrite && staff.Count > 0)
     {
         <dialog id="message" aria-labelledby="messageTitle">
             <div class="titlebar">
                 <h2 id="messageTitle">التواصل مع الفريق</h2>
-                <button type="button" class="ghost close" aria-label="إغلاق" data-close>×</button>
+                <button type="button" class="close" aria-label="إغلاق" data-close>×</button>
             </div>
             <form action="@Url.Action("Send","MultiRole")" method="post" id="messageForm">
                 @Html.AntiForgeryToken()
@@ -1229,7 +993,26 @@
             const get = id => document.getElementById(id);
             const field = (form,key) => form.elements.namedItem(key);
             const rows = [...document.querySelectorAll('[data-member]')];
-            const requests = [...document.querySelectorAll('#managerRequestsList [data-search]')];
+            const root = document.documentElement;
+            const key = 'smarthr_theme_v1';
+            function applyTheme(theme) {
+                const light = theme === 'light';
+                root.dataset.theme = light ? 'light' : 'dark';
+                get('themeSwitch').textContent = light ? 'الوضع الليلي' : 'الوضع النهاري';
+                document.querySelector('meta[name="theme-color"]').content = light ? '#f2f6fc' : '#081322';
+            }
+            applyTheme(root.dataset.theme);
+            get('themeSwitch').addEventListener('click', () => {
+                applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+                try { localStorage.setItem(key,root.dataset.theme); } catch {}
+            });
+            window.addEventListener('storage', event => {
+                if (event.key === key) applyTheme(event.newValue);
+            });
+            window.addEventListener('pageshow', event => {
+                if (event.persisted) { location.reload(); return; }
+                try { applyTheme(localStorage.getItem(key)); } catch {}
+            });
             function filterTeam() {
                 const search = get('find').value.trim().toLowerCase();
                 const risk = get('risk').value;
@@ -1244,46 +1027,31 @@
                 get('staffCount').textContent = count + ' موظف';
                 get('staffEmpty').hidden = count > 0;
             }
-            get('managerRequestSearch').addEventListener('input', e => {
-                const term = e.target.value.trim().toLowerCase();
-                for (const row of requests) row.hidden = !row.dataset.search.toLowerCase().includes(term);
-                get('managerSearchEmpty').hidden = !requests.length || requests.some(r => !r.hidden);
-            });
             get('find').addEventListener('input', filterTeam);
             for (const key of ['risk','absence']) get(key).addEventListener('change',filterTeam);
-            get('absenceLink').addEventListener('click', () => {
-                get('find').value = get('risk').value = '';
-                get('absence').value = 'yes';
-                filterTeam();
-            });
-            filterTeam();
-            get('printReport').addEventListener('click', () => window.print());
-            function active() {
-                for (const a of document.querySelectorAll('nav a')) {
-                    if(a.hash === (location.hash || '#overview')) a.setAttribute('aria-current','location');
-                    else a.removeAttribute('aria-current');
-                }
+
+            for (const button of document.querySelectorAll('.choice')) {
+                button.addEventListener('click', () => {
+                    const panel = get(button.getAttribute('aria-controls'));
+                    if (panel.id === 'staff') {
+                        const absenceOnly = button.id === 'absenceLink';
+                        get('staffTitle').textContent = absenceOnly ? 'متابعة الغياب' : 'أعضاء فريقي';
+                        get('find').value = get('risk').value = '';
+                        get('absence').value = absenceOnly ? 'yes' : '';
+                        filterTeam();
+                    }
+                    panel.showModal();
+                    panel.scrollTop = 0;
+                });
             }
-            window.addEventListener('hashchange',active);
-            active();
+            get('printReport').addEventListener('click', () => window.print());
             document.addEventListener('click', e => {
                 const button = e.target.closest('button');
-                if(!button) return;
-                if(button.hasAttribute('data-close')) button.closest('dialog').close();
-                if(button.dataset.review) {
-                    const r = button.dataset;
-                    get('reviewTitle').textContent = '#' + r.review + ' · ' + r.person + ' · ' + r.title;
-                    get('requestBody').textContent = r.details || 'لا يوجد وصف إضافي.';
-                    const form = get('decisionForm');
-                    if(form){
-                        form.reset();
-                        field(form,'id').value = r.review;
-                        get('detailsLink').hash = 'req-card-' + r.review;
-                    }
-                    get('review').showModal();
-                }
+                if (!button) return;
+                if (button.hasAttribute('data-close')) button.closest('dialog').close();
                 if(button.dataset.kind) {
                     const form = get('messageForm');
+                    if (!form) return;
                     form.reset();
                     const rating = button.dataset.kind === 'تقييم';
                     field(form,'id').value = button.closest('[data-member]')?.dataset.id || '';
@@ -1296,23 +1064,32 @@
                     get('message').showModal();
                 }
             });
-            for (const form of document.querySelectorAll('dialog form')) {
+
+            const form = get('messageForm');
+            if (form) {
+                const body = field(form,'body');
+                body.addEventListener('input', () => body.setCustomValidity(''));
                 form.addEventListener('submit', e => {
-                    const button = e.submitter;
-                    if (!button || form.dataset.busy) {e.preventDefault();return;}
-                    const text = field(form,form === get('messageForm') ? 'body' : 'note');
-                    if ((button.value === 'Rejected' || text.required) && !text.value.trim()) {
+                    if (form.dataset.busy) {e.preventDefault();return;}
+                    if (!body.value.trim()) {
                         e.preventDefault();
-                        alert(text.required ? 'اكتب الرسالة أولاً.' : 'سبب الرفض مطلوب.');
-                        text.focus();return;
+                        body.setCustomValidity('اكتب نص الرسالة أولًا.');
+                        body.reportValidity();
+                        return;
                     }
-                    const label = form === get('messageForm') ? field(form,'id').selectedOptions[0].textContent : get('reviewTitle').textContent;
-                    if(!confirm(button.textContent.trim() + ' · ' + label + '؟')) {e.preventDefault();return;}
+                    const recipient = field(form,'id').selectedOptions[0].textContent;
+                    if (!confirm(get('send').textContent + ' إلى ' + recipient + '؟')) {
+                        e.preventDefault();
+                        return;
+                    }
                     form.dataset.busy = 'true';
                 });
-                form.closest('dialog').addEventListener('close',()=>{form.reset();delete form.dataset.busy;});
+                get('message').addEventListener('close', () => {
+                    form.reset();
+                    body.setCustomValidity('');
+                    delete form.dataset.busy;
+                });
             }
-            window.addEventListener('pageshow',()=>document.querySelectorAll('form[data-busy]').forEach(f=>delete f.dataset.busy));
         })();
     </script>
 </body>
