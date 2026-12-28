@@ -6,6 +6,8 @@
     Layout = null;
     var work = ViewBag.Work as SmartHR.Controllers.Board;
     var board = work?.HR == true ? work : null;
+    var managerDepartments = ViewBag.ManagerDepartments as System.Collections.Generic.Dictionary<int, int>
+        ?? new System.Collections.Generic.Dictionary<int, int>();
     bool canWrite = board?.HR == true && ViewBag.ReadOnly is false;
     bool adminEdit = board != null && ViewBag.AdminEdit is true;
     bool predictions = ViewBag.HasPredictions is true;
@@ -961,6 +963,35 @@
                 flex: auto
             }
         }
+
+        #recipientFilters {
+            display: grid;
+            gap: 10px;
+            grid-template-columns: 1fr 1fr
+        }
+
+            #recipientFilters[hidden] {
+                display: none
+            }
+
+            #recipientFilters label {
+                min-width: 0
+            }
+
+            #recipientFilters .wide, #recipientMatches {
+                grid-column: 1/-1
+            }
+
+        #recipientMatches {
+            color: var(--muted);
+            font-size: 13px
+        }
+
+        @@media(max-width:480px) {
+            #recipientFilters {
+                grid-template-columns: 1fr
+            }
+        }
     </style>
 </head>
 <body>
@@ -1268,6 +1299,31 @@
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="hr" value="true" />
                 <input type="hidden" name="kind" />
+                <div id="recipientFilters" hidden>
+                    <label class="wide">
+                        البحث عن المستلم
+                        <input id="recipientQuery" type="search" placeholder="الاسم أو الرقم الوظيفي" autocomplete="off" />
+                    </label>
+                    <label>
+                        القسم
+                        <select id="recipientDept">
+                            <option value="">كل الأقسام</option>
+                            @foreach (var departmentOption in board.Departments)
+                            {
+                                <option value="@departmentOption.Key">@departmentOption.Value</option>
+                            }
+                        </select>
+                    </label>
+                    <label>
+                        الدور الوظيفي
+                        <select id="recipientRole">
+                            <option value="">الجميع</option>
+                            <option value="Employee">موظف</option>
+                            <option value="Manager">مدير</option>
+                        </select>
+                    </label>
+                    <span id="recipientMatches" role="status"></span>
+                </div>
                 <label class="wide">
                     المستلم
                     <select name="id" required>
@@ -1275,13 +1331,13 @@
                         <optgroup label="الموظفون">
                             @foreach (var e in activeStaff)
                             {
-                                <option value="@e.Id">@e.Name · @e.Code</option>
+                                <option value="@e.Id" data-dept="@e.DepartmentId">@e.Name · @e.Code</option>
                             }
                         </optgroup>
                         <optgroup label="المديرون" id="managerOptions">
                             @foreach (var boss in board.Managers)
                             {
-                                <option value="@boss.Key">@boss.Value</option>
+                                <option value="@boss.Key" data-dept="@(managerDepartments.TryGetValue(boss.Key, out var bossDept) ? bossDept.ToString() : "")">@boss.Value</option>
                             }
                         </optgroup>
                     </select>
@@ -1299,6 +1355,38 @@
             'use strict';
             const byId = id => document.getElementById(id);
             const field = (form, key) => form.elements.namedItem(key);
+            const recipientForm = byId('messageForm');
+            const recipientSelect = recipientForm && field(recipientForm,'id');
+            const pools = recipientSelect ? Array.from(recipientSelect.querySelectorAll('optgroup'), group => ({
+                group, role: group.id === 'managerOptions' ? 'Manager' : 'Employee',
+                options: Array.from(group.children)
+            })) : [];
+            function matchRecipients() {
+                const selected = recipientSelect.value;
+                const achievement = field(recipientForm,'kind').value === 'إنجاز';
+                const norm = text => text.toLowerCase().replace(/[٠-٩]/g, n => String(n.charCodeAt(0)-1632))
+                    .replace(/[أإآ]/g,'ا').replace(/[ً-ْـ]/g,'').trim();
+                const term = achievement ? '' : norm(byId('recipientQuery').value);
+                const dept = achievement ? '' : byId('recipientDept').value;
+                const role = achievement ? 'Employee' : byId('recipientRole').value;
+                let count = 0, keep = false;
+                for (const pool of pools) {
+                    const visible = pool.options.filter(o => (!role || pool.role === role) &&
+                        (!dept || o.dataset.dept === dept) && norm(o.textContent).includes(term));
+                    pool.group.replaceChildren(...visible);
+                    pool.group.hidden = pool.group.disabled = visible.length === 0;
+                    count += visible.length;
+                    if (visible.some(o => o.value === selected)) keep = true;
+                }
+                recipientSelect.value = keep ? selected : '';
+                byId('recipientMatches').textContent = count ? 'عدد المستلمين المطابقين ' + count : 'لا يوجد مستلم مطابق. غيّر البحث أو الفلاتر.';
+                byId('send').disabled = count === 0;
+            }
+            if (recipientForm) {
+                byId('recipientQuery').addEventListener('input',matchRecipients);
+                byId('recipientQuery').addEventListener('keydown',e => { if(e.key === 'Enter') e.preventDefault(); });
+                for (const key of ['recipientDept','recipientRole']) byId(key).addEventListener('change',matchRecipients);
+            }
             const rows = [...document.querySelectorAll('.row[data-id]')];
             function refresh() {
                 const term = byId('find').value.toLowerCase().trim();
@@ -1382,7 +1470,8 @@
                     form.reset();
                     const achievement = button.dataset.message === 'إنجاز';
                     field(form,'kind').value = button.dataset.message;
-                    byId('managerOptions').disabled = byId('managerOptions').hidden = achievement;
+                    byId('recipientFilters').hidden = achievement;
+                    matchRecipients();
                     field(form,'id').value = d?.id || '';
                     byId('messageTitle').textContent = achievement ? 'إضافة إنجاز لموظف' : 'إرسال تنبيه';
                     byId('bodyLabel').textContent = achievement ? 'وصف الإنجاز' : 'نص التنبيه';

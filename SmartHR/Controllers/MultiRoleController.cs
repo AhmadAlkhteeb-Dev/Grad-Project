@@ -349,6 +349,9 @@ namespace SmartHR.Controllers
                        select new Decision(r.RequestId, e.FullName, r.Title, r.Description, r.ManagerStatus, r.HRStatus, r.ManagerNote)).ToList();
             var managers = hr ? people.Where(e => MultiRoles.Key(e.Role) == "Manager" && e.Status == "Active")
                 .ToDictionary(e => e.EmployeeId, e => e.FullName + " · " + e.EmployeeCode) : new Dictionary<int, string>();
+            if (hr)
+                ViewBag.ManagerDepartments = people.Where(e => managers.ContainsKey(e.EmployeeId))
+                    .ToDictionary(e => e.EmployeeId, e => e.DepartmentId);
             return new Board(hr, Me.FullName, staff, req,
                 hr ? db.Departments.ToDictionary(d => d.DepartmentId, d => d.DepartmentName) : new(), managers, notes.Read(Me.EmployeeId));
         }

@@ -1,0 +1,130 @@
+﻿@{
+    Layout = null;
+    Context.Response.StatusCode = 403;
+    Context.Response.Headers["Cache-Control"] = "no-store";
+}
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>تبديل الحساب | SmartHR</title>
+    <style>
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: grid;
+            place-items: center;
+            padding: 20px;
+            font: 16px/1.85 Tahoma,Arial,sans-serif;
+            color: #f8fbff;
+            background: radial-gradient(ellipse at 75% 10%,#193663,transparent 58%),#081328
+        }
+
+        main {
+            width: min(100%,465px);
+            min-width: 0;
+            text-align: center;
+            border-radius: 26px;
+            padding: clamp(22px,5vw,40px);
+            border: 1px solid #344e73;
+            background: linear-gradient(150deg,#192e50,#101f39);
+            box-shadow: 0 24px 70px #0005
+        }
+
+        header {
+            font: bold 21px Arial;
+            color: #fff;
+            letter-spacing: -.6px
+        }
+
+            header span {
+                color: #99ceff
+            }
+
+        svg {
+            display: block;
+            margin: 28px auto 18px;
+            background: #ffcf8120;
+            color: #ffcf81;
+            border: 1px solid #ffcf8140;
+            padding: 17px;
+            width: 72px;
+            height: 72px;
+            border-radius: 24px
+        }
+
+        h1 {
+            font-size: clamp(21px,5vw,27px);
+            line-height: 1.5;
+            margin: 0
+        }
+
+        p {
+            color: #c9d8ef;
+            margin: 12px auto 26px;
+            max-width: 345px
+        }
+
+        a, button {
+            display: block;
+            width: 100%;
+            color: #10213b;
+            background: #abd6ff;
+            border: 1px solid transparent;
+            border-radius: 13px;
+            padding: 12px;
+            font: inherit;
+            font-weight: bold;
+            font-size: 15px;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background .2s
+        }
+
+        form {
+            margin: 11px 0 0
+        }
+
+        button {
+            color: #e0ebff;
+            background: transparent;
+            border-color: #466186
+        }
+
+        a:hover {
+            background: #cde7ff
+        }
+
+        button:hover {
+            background: #223c60
+        }
+
+        :focus-visible {
+            outline: 3px solid #ffcf81;
+            outline-offset: 3px
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <header dir="ltr">Smart<span>HR</span></header>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="7" r="4" />
+            <path d="M2 21v-2a6 6 0 0 1 6-6h2m4-1h8l-3-3m3 9h-8l3 3" />
+        </svg>
+        <h1>أنت مسجّل الدخول من بوابة أخرى</h1>
+        <p>تقدر ترجع إلى لوحة حسابك الحالي، أو تسجّل الخروج وتختار بوابة ثانية من الصفحة الرئيسية.</p>
+        <a href="@Url.Action("Index", "Dashboard")">العودة إلى حسابي</a>
+        <form method="post" action="@Url.Action("Logout", "Dashboard")" asp-antiforgery="false">
+            @Html.AntiForgeryToken()
+            <button type="submit">تسجيل الخروج واختيار بوابة أخرى</button>
+        </form>
+    </main>
+</body>
+</html>

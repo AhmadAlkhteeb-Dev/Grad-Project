@@ -94,7 +94,7 @@
         .Where(r => r.Status == SmartHR_Platform.Models.RequestStatus.Pending &&
                    (r.Type == SmartHR_Platform.Models.RequestType.Resignation ||
                     r.Type == SmartHR_Platform.Models.RequestType.BranchTransfer ||
-                    r.IsAnonymous))
+                    r.IsAnonymous || r.Type == SmartHR_Platform.Models.RequestType.AnonymousWhistleblowing))
         .ToList();
 
     int pendingCount = ViewBag.PendingCount ?? 0;
@@ -484,6 +484,58 @@
             overflow: hidden
         }
 
+
+        #tasks .task-search {
+            margin: 16px 18px 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: var(--inset);
+            border: 1px solid var(--edge);
+            border-radius: 14px;
+            padding: 0 12px;
+            color: var(--accent)
+        }
+
+            #tasks .task-search:focus-within {
+                border-color: var(--accent)
+            }
+
+        #tasks #taskQuery {
+            width: 100%;
+            min-width: 0;
+            border: 0;
+            background: transparent;
+            color: var(--ink);
+            padding: 12px 0;
+            font: inherit;
+            font-size: 16px;
+            outline: none;
+            box-shadow: none
+        }
+
+            #tasks #taskQuery::placeholder {
+                color: var(--ink);
+                opacity: .68;
+                font-size: 14px
+            }
+
+        #taskClear {
+            font-size: 13px;
+            font-weight: bold;
+            padding: 8px 0
+        }
+
+        #taskStatus {
+            font-size: 13px;
+            margin: 10px 20px 0;
+            color: var(--accent)
+        }
+
+        #tasks [hidden] {
+            display: none !important
+        }
+
         #tasks {
             margin: 0 0 0 auto;
             width: min(370px,94vw);
@@ -860,7 +912,13 @@
     </header>
     <dialog id="tasks" aria-label="مساحتي">
         <div class="sheet-top"><strong>مساحتي</strong><button type="button" data-close>إغلاق ×</button></div>
-        <nav aria-label="إجراءات الحساب">
+        <div class="task-search" role="search" aria-label="بحث في مساحتي">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></svg>
+            <input id="taskQuery" type="text" role="searchbox" autocomplete="off" enterkeyhint="search" aria-label="ابحث في إجراءات حسابك" aria-controls="taskLinks" placeholder="ابحث في مساحتي…" />
+            <button type="button" id="taskClear" hidden>مسح</button>
+        </div>
+        <p id="taskStatus" role="status" hidden></p>
+        <nav id="taskLinks" aria-label="إجراءات الحساب">
             <a href="#dashboardTop" data-close>العودة للنظرة العامة</a>
             <h2>@roleLabel</h2>
             @if (currentRole == "Employee")
@@ -1214,15 +1272,21 @@
                 </div>
 
                 <div id="priorityCasesCard" class="lg:col-span-6 panel p-5 rounded-2xl">
-                    <div class="flex justify-between items-center mb-4">
-                        <h3 class="font-extrabold text-sm text-slate-900">حالات وظيفية ذات أولوية للمتابعة</h3>
-                        <div class="flex flex-wrap gap-2 items-center"><button type="button" onclick="handleRiskCardFilter('All')" class="text-xs font-bold text-blue-700">عرض جميع الحالات</button><button type="button" class="text-xs font-bold text-blue-700" onclick="handleRiskCardFilter('High')">خطر مغادرة مرتفع</button><span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">@priorityTotalCount حالات</span></div>
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                        <h3 class="font-extrabold text-sm text-slate-900">حالات ذات أولوية للمتابعة</h3>
+                        <span id="caseCount" role="status" class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">العدد @priorityTotalCount</span>
                     </div>
-                    <div class="space-y-2.5 max-h-52 overflow-y-auto">
-                        @if (priorityTotalCount == 0)
-                        {
-                            <p class="text-xs text-slate-400 py-6 text-center">لا توجد حالات حرجة معلقة أو خطورة عالية حالياً.</p>
-                        }
+                    <label class="block text-xs font-bold mb-3">
+                        نوع الحالة
+                        <select id="caseFilter" class="block mt-1 w-full rounded-xl p-2 border border-slate-200" aria-controls="caseList">
+                            <option value="All">جميع الحالات</option>
+                            <option value="High">خطر المغادرة المرتفع</option>
+                            <option value="Anonymous">البلاغات السرية</option>
+                            <option value="Request">الطلبات الوظيفية ذات الأولوية</option>
+                        </select>
+                    </label>
+                    <div id="caseList" class="space-y-2.5 max-h-52 overflow-y-auto">
+                        <p id="caseEmpty" class="text-xs text-slate-400 py-6 text-center" hidden="@(priorityTotalCount != 0)">لا توجد حالات مطابقة.</p>
                         @foreach (var hrEmp in highRiskEmployees)
                         {
                             string cleanEmpName = CleanUiText(hrEmp.EmployeeName, $"موظف #{hrEmp.EmployeeId}");
@@ -1247,14 +1311,15 @@
                         }
                         @foreach (var item in priorityRequests)
                         {
-                            string cleanItemEmp = CleanUiText(item.EmployeeName, "موظف مجهول (سري)");
-                            string cleanItemDept = CleanUiText(item.Department, "قسم محمي");
+                            bool secretCase = item.IsAnonymous || item.Type == SmartHR_Platform.Models.RequestType.AnonymousWhistleblowing;
+                            string cleanItemEmp = secretCase ? "موظف مجهول (سري)" : CleanUiText(item.EmployeeName, "موظف");
+                            string cleanItemDept = secretCase ? "قسم محمي" : CleanUiText(item.Department, "غير محدد");
                             string cleanItemDetails = CleanUiText(item.Details, "بلاغ/طلب بدون تفاصيل نصية");
                             string cleanItemNote = CleanUiText(item.ManagerNote, "بانتظار المراجعة");
                             string cleanItemDate = item.CreatedAt.ToString("yyyy-MM-dd HH:mm");
-                            string itemTypeAr = GetTypeArabic(item.Type);
+                            string itemTypeAr = secretCase ? "بلاغ سري" : GetTypeArabic(item.Type);
                             string itemStatusStr = item.Status.ToString();
-                            <div class="priority-item card-item p-3 rounded-xl flex justify-between items-center gap-2" data-risk="Request">
+                            <div class="priority-item card-item p-3 rounded-xl flex justify-between items-center gap-2" data-risk="@(secretCase ? "Anonymous" : "Request")">
                                 <div class="min-w-0">
                                     <p class="text-xs font-bold text-slate-900 truncate">@cleanItemEmp — <span class="text-blue-700">@itemTypeAr</span></p>
                                     <p class="text-[11px] text-slate-500 truncate">@cleanItemDept • @cleanItemDetails</p>
@@ -1847,7 +1912,53 @@
             sheet.showModal();
             sheet.scrollTop = 0;
         }
-        menuTrigger.onclick = () => openSheet('tasks');
+        (() => {
+            const input = document.getElementById('taskQuery');
+            const clear = document.getElementById('taskClear');
+            const status = document.getElementById('taskStatus');
+            const links = [...document.getElementById('taskLinks').children];
+            const normalize = value => value.toLowerCase().replace(/[أإآٱ]/g,'ا')
+                .replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ً-ْـ]/g,'').trim();
+            function searchTasks() {
+                const query = normalize(input.value);
+                const words = query.split(/\s+/);
+                let group = null, count = 0;
+                for (const item of links) {
+                    if (item.tagName === 'H2') {
+                        group = item;
+                        group.hidden = true;
+                        continue;
+                    }
+                    const text = normalize((group?.textContent || '') + ' ' + item.textContent);
+                    item.hidden = !words.every(word => text.includes(word));
+                    if (!item.hidden) {
+                        if (group) group.hidden = false;
+                        count++;
+                    }
+                }
+                clear.hidden = !input.value;
+                status.hidden = !query;
+                status.textContent = count ? 'عدد النتائج ' + count : 'ما لقينا نتيجة. جرّب كلمة ثانية أو امسح البحث.';
+            }
+            function reset() { input.value = ''; searchTasks(); }
+            clear.onclick = () => { reset(); input.focus(); };
+            input.addEventListener('input',searchTasks);
+            input.addEventListener('keydown', e => {
+                if (e.isComposing) return;
+                if (e.key === 'Escape' && input.value) { e.preventDefault(); reset(); }
+                if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    const matches = links.filter(el => !el.hidden && el.matches('a,button'));
+                    if (e.key === 'Enter' && matches.length === 1) matches[0].click();
+                    else matches[0]?.focus();
+                }
+            });
+            tasks.addEventListener('close',reset);
+            menuTrigger.onclick = () => {
+                openSheet('tasks');
+                if (window.matchMedia('(pointer:fine)').matches) input.focus();
+            };
+        })();
         document.querySelectorAll('dialog').forEach(sheet => {
             sheet.addEventListener('click', e => {
                 if (e.target.closest('[data-close]')) { sheet.close(); return; }
@@ -2134,12 +2245,24 @@
         }
         function closeEditModal() { document.getElementById('editModal')?.close(); }
 
-        function handleRiskCardFilter(riskLevel) {
-            document.querySelectorAll('.priority-item').forEach((el) => {
-                if (!(el instanceof HTMLElement)) return;
-                el.style.display = (riskLevel === 'All' || el.getAttribute('data-risk') === riskLevel) ? 'flex' : 'none';
-            });
-        }
+        (() => {
+            const filter = document.getElementById('caseFilter');
+            if (!filter) return;
+            const list = document.getElementById('caseList');
+            const rows = list.querySelectorAll('.priority-item');
+            function updateCases() {
+                let shown = 0;
+                for (const row of rows) {
+                    row.hidden = filter.value !== 'All' && row.dataset.risk !== filter.value;
+                    if (!row.hidden) shown++;
+                }
+                document.getElementById('caseCount').textContent = 'العدد ' + shown;
+                document.getElementById('caseEmpty').hidden = shown !== 0;
+                list.scrollTop = 0;
+            }
+            filter.addEventListener('change', updateCases);
+            updateCases();
+        })();
 
         function filterRequests(status) {
             currentStatusFilter = status;
