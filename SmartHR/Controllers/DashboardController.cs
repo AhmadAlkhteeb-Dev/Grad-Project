@@ -150,6 +150,8 @@ namespace SmartHR_Platform.Controllers
     )
     {
         public DepartureRisk? Risk { get; init; }
+        public bool TicketReadError { get; init; }
+        public string? RequestRoute { get; init; }
         public HrStabilityMetrics? Stability { get; init; }
     }
 
@@ -247,7 +249,7 @@ namespace SmartHR_Platform.Controllers
             return (item?.AttachmentPath, item?.AttachmentName);
         }
 
-        private static readonly Dictionary<string, int> TicketOwners = new();
+
         private static readonly object _syncLock = new();
 
         private static readonly List<AuditLogEntry> _auditLogs =
@@ -270,15 +272,60 @@ namespace SmartHR_Platform.Controllers
             }
         ];
 
-        private static readonly List<SupportTicketItem> _supportTickets =
-        [
-            new SupportTicketItem("TKT-2041", "عطل فني", "متوسط", "تأخر ظهور إشعار تعديل تاريخ الإجازة بعد الحفظ.", "قيد المعالجة", "منذ ساعتين"),
-            new SupportTicketItem("TKT-2038", "صلاحيات", "عالية", "التحقق من عزل البلاغات السرية عن المدير المباشر.", "مفتوحة", "أمس")
-        ];
+        private sealed record StoredTicket(int OwnerId, SupportTicketItem Item);
+        private readonly IDataProtector _ticketProtector;
+        private readonly string _ticketFolder;
+        private bool _ticketReadError;
 
-        public DashboardService(AppDbContext dbContext)
+        public DashboardService(AppDbContext dbContext, IWebHostEnvironment env, IDataProtectionProvider keys)
         {
             _dbContext = dbContext;
+            _ticketFolder = Path.Combine(env.ContentRootPath, "App_Data", "SupportTickets");
+            _ticketProtector = keys.CreateProtector("SmartHR.SupportTickets.v1");
+        }
+
+        private static bool StorageError(Exception e) => e is IOException or UnauthorizedAccessException
+            or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or FormatException;
+
+        private List<StoredTicket> ReadTickets()
+        {
+            var tickets = new List<StoredTicket>();
+            try
+            {
+                Directory.CreateDirectory(_ticketFolder);
+                foreach (var path in Directory.EnumerateFiles(_ticketFolder, "*.ticket"))
+                {
+                    try
+                    {
+                        var json = _ticketProtector.Unprotect(File.ReadAllText(path));
+                        var entry = System.Text.Json.JsonSerializer.Deserialize<StoredTicket>(json);
+                        if (entry?.Item != null && entry.Item.TicketNo + ".ticket" == Path.GetFileName(path))
+                            tickets.Add(entry);
+                        else _ticketReadError = true;
+                    }
+                    catch (Exception ex) when (StorageError(ex)) { _ticketReadError = true; }
+                }
+            }
+            catch (Exception ex) when (StorageError(ex)) { _ticketReadError = true; }
+            return tickets.OrderByDescending(x => x.Item.TicketNo, StringComparer.Ordinal).ToList();
+        }
+
+        private bool SaveTicket(StoredTicket entry, bool update)
+        {
+            var path = Path.Combine(_ticketFolder, entry.Item.TicketNo + ".ticket");
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                Directory.CreateDirectory(_ticketFolder);
+                File.WriteAllText(temp, _ticketProtector.Protect(System.Text.Json.JsonSerializer.Serialize(entry)));
+                File.Move(temp, path, update);
+                return true;
+            }
+            catch (Exception ex) when (StorageError(ex))
+            {
+                try { File.Delete(temp); } catch (Exception cleanup) when (StorageError(cleanup)) { }
+                return false;
+            }
         }
 
         private static int GetNextAuditIdLocked() =>
@@ -506,7 +553,7 @@ namespace SmartHR_Platform.Controllers
             int openTickets;
             lock (_syncLock)
             {
-                openTickets = _supportTickets.Count(t => t.Status is "مفتوحة" or "قيد المعالجة");
+                openTickets = ReadTickets().Count(t => t.Item.Status is "مفتوحة" or "قيد المعالجة");
             }
 
             if (requests.Count == 0 && risk.Rows.Count == 0)
@@ -656,12 +703,27 @@ namespace SmartHR_Platform.Controllers
                 .ToList();
         }
 
+        private string? DescribeRequestRoute()
+        {
+            if (_role != "Employee") return null;
+            var managerId = Actor.ManagerId;
+            if (managerId == null || managerId == Actor.EmployeeId)
+                return "لا يوجد مدير مباشر مرتبط بحسابك بشكل صحيح. راجع الموارد البشرية حتى تظهر طلباتك للمدير.";
+            var manager = _dbContext.Employees.AsNoTracking()
+                .Where(e => e.EmployeeId == managerId && e.Status == "Active")
+                .Select(e => new { e.FullName, e.Role }).SingleOrDefault();
+            if (manager == null || SmartHR.Controllers.MultiRoles.Key(manager.Role) != "Manager")
+                return "حساب المدير المرتبط بك غير متاح للمراجعة. اطلب من الموارد البشرية التحقق من المدير المباشر.";
+            return $"المدير المباشر لمراجعة طلباتك: {manager.FullName}";
+        }
+
         public DashboardViewData GetDashboardData(string role, string employeeName)
         {
             var normalizedRole = _role;
             var normalizedName = _actor?.FullName ?? "";
             bool canViewCompanyAnalytics = _role == "HR";
             bool canViewAuditTrail = _role == "Admin";
+            var requestRoute = DescribeRequestRoute();
             var allUiRequests = LoadAllUiRequests();
             var actorId = _actor?.EmployeeId ?? -1;
             var risk = _role switch
@@ -726,8 +788,8 @@ namespace SmartHR_Platform.Controllers
             lock (_syncLock)
             {
                 var auditLogs = canViewAuditTrail ? _auditLogs.ToList() : new List<AuditLogEntry>();
-                var supportTickets = _supportTickets.Where(t => canViewAuditTrail ||
-                    (TicketOwners.TryGetValue(t.TicketNo, out var owner) && owner == actorId)).ToList();
+                var supportTickets = ReadTickets().Where(t => canViewAuditTrail || t.OwnerId == actorId)
+                    .Select(t => t.Item).ToList();
 
                 return new DashboardViewData(
                     CurrentRole: normalizedRole,
@@ -749,7 +811,7 @@ namespace SmartHR_Platform.Controllers
                     DepartmentStabilities: departmentStabilities,
                     HighRiskEmployees: highRiskEmployees
                 )
-                { Risk = risk?.Summary, Stability = stability };
+                { Risk = risk?.Summary, Stability = stability, RequestRoute = requestRoute, TicketReadError = _ticketReadError };
             }
         }
 
@@ -1037,14 +1099,14 @@ namespace SmartHR_Platform.Controllers
 
             lock (_syncLock)
             {
-                string ticketNo = "TKT-" + (2042 + _supportTickets.Count);
+                string ticketNo = "TKT-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", System.Globalization.CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..6];
                 string cat = string.IsNullOrWhiteSpace(category) ? "عطل فني" : SanitizeText(category, "عطل فني");
                 string prio = string.IsNullOrWhiteSpace(priority) ? "متوسطة" : SanitizeText(priority, "متوسطة");
                 string timeNow = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
 
                 var item = new SupportTicketItem(ticketNo, cat, prio, SanitizeText(description, string.Empty), "مفتوحة", timeNow);
-                _supportTickets.Insert(0, item);
-                TicketOwners[ticketNo] = Actor.EmployeeId;
+                if (!SaveTicket(new StoredTicket(Actor.EmployeeId, item), false))
+                    return (false, "لم يتم حفظ التذكرة. تحقق من إمكانية الكتابة في مجلد App_Data على الخادم.", null);
 
                 string performedBy = !string.IsNullOrWhiteSpace(queryEmployeeName)
                     ? SanitizeText(queryEmployeeName, "مستخدم النظام")
@@ -1077,13 +1139,13 @@ namespace SmartHR_Platform.Controllers
 
             lock (_syncLock)
             {
-                int idx = _supportTickets.FindIndex(t => string.Equals(t.TicketNo, ticketNo.Trim(), StringComparison.OrdinalIgnoreCase));
-                if (idx < 0)
+                var saved = ReadTickets().FirstOrDefault(t => string.Equals(t.Item.TicketNo, ticketNo.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (saved == null)
                 {
                     return (false, "التذكرة غير موجودة.", null);
                 }
 
-                var existing = _supportTickets[idx];
+                var existing = saved.Item;
                 string finalReason = string.IsNullOrWhiteSpace(reason)
                     ? (isApproved ? "تمت الموافقة وتنفيذ الطلب من مدير النظام." : "تم الرفض.")
                     : SanitizeText(reason, isApproved ? "تمت الموافقة وتنفيذ الطلب من مدير النظام." : "تم الرفض.");
@@ -1098,7 +1160,8 @@ namespace SmartHR_Platform.Controllers
                     DecisionAtText = decisionTime
                 };
 
-                _supportTickets[idx] = updatedTicket;
+                if (!SaveTicket(saved with { Item = updatedTicket }, true))
+                    return (false, "تعذّر حفظ قرار التذكرة. تحقق من صلاحيات مجلد App_Data.", null);
 
                 string actor = string.IsNullOrWhiteSpace(performedBy) ? "Admin" : SanitizeText(performedBy, "Admin");
                 _auditLogs.Insert(0, new AuditLogEntry
@@ -1379,10 +1442,12 @@ namespace SmartHR_Platform.Controllers
             ViewBag.AnonymousCount = data.AnonymousCount;
             ViewBag.AuditLogs = data.AuditLogs;
             ViewBag.SupportTickets = data.SupportTickets;
+            ViewBag.TicketReadError = data.TicketReadError;
             ViewBag.DepartmentStabilities = data.DepartmentStabilities;
             ViewBag.HighRiskEmployees = data.HighRiskEmployees;
             ViewBag.DepartureRisk = data.Risk;
             ViewBag.HrStability = data.Stability;
+            ViewBag.RequestRoute = data.RequestRoute;
 
             return View(data.VisibleRequests);
         }

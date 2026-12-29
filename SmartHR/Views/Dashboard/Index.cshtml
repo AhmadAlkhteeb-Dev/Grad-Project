@@ -949,7 +949,14 @@
             }
             @if (isReview)
             {
-                <button type="button" data-open="review">@(currentRole == "Manager" ? "مراجعة طلبات الفريق" : "الاعتماد النهائي للطلبات")</button>
+                @if (currentRole == "Manager")
+                {
+                    <a href="@Url.Action("Index", "Dashboard", new { open = "review" })">مراجعة طلبات الفريق</a>
+                }
+                else
+                {
+                    <button type="button" data-open="review">الاعتماد النهائي للطلبات</button>
+                }
                 <button type="button" data-open="decisions">سجل القرارات</button>
                 <button type="button" data-open="notifications">إشعارات الطلبات <b class="pending-counter-val">@pendingCount</b></button>
             }
@@ -970,7 +977,7 @@
             }
             @if (currentRole == "Admin" && canViewAuditTrail)
             {
-                <button type="button" data-open="tickets">تذاكر الدعم والصلاحيات</button>
+                <a href="@Url.Action("Index", "Dashboard", new { open = "tickets" })">تذاكر الدعم والصلاحيات</a>
                 <button type="button" data-open="audit">سجل التدقيق</button>
             }
             @if (currentRole == "Admin")
@@ -1065,6 +1072,10 @@
         <dialog class="sheet wide" id="review" aria-label="مراجعة الطلبات">
             <div class="sheet-top">
                 <strong>مراجعة الطلبات</strong>
+                @if (currentRole == "Manager")
+                {
+                    <a href="@Url.Action("Index", "Dashboard", new { open = "review" })">تحديث الطلبات</a>
+                }
                 <button type="button" data-close>إغلاق ×</button>
             </div>
             <div id="managerRequestsCard" class="lg:col-span-8 panel p-6 rounded-2xl">
@@ -1383,6 +1394,10 @@
                 <button type="button" data-close>إغلاق ×</button>
             </div>
             <div id="employeeFormCard" class="lg:col-span-5 panel p-6 rounded-2xl">
+                @if (ViewBag.RequestRoute is string routeemployeeFormCard)
+                {
+                    <p class="mb-4 text-sm font-bold" role="status">@routeemployeeFormCard</p>
+                }
                 <form asp-action="SubmitRequest" method="post" enctype="multipart/form-data" class="space-y-4">
                     @Html.AntiForgeryToken()
                     <div id="empNameField">
@@ -1399,7 +1414,7 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs text-slate-700 mb-1.5 font-bold">قديم طلب متعلق بشؤون الموظفين</label>
+                        <label class="block text-xs text-slate-700 mb-1.5 font-bold">قدم طلب متعلق بشؤون الموظفين</label>
                         <select name="Type" id="requestTypeSelect" onchange="handleRequestTypeChange()" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-slate-900 text-xs outline-none">
                             <option value="AnnualLeave">طلب إجازة سنوية</option>
                             <option value="SalaryAdvance">طلب سلفة مالية</option>
@@ -1485,6 +1500,10 @@
                 <button type="button" data-close>إغلاق ×</button>
             </div>
             <div id="employeeRequestsCard" class="lg:col-span-7 panel p-6 rounded-2xl">
+                @if (ViewBag.RequestRoute is string routeemployeeRequestsCard)
+                {
+                    <p class="mb-4 text-sm font-bold" role="status">@routeemployeeRequestsCard</p>
+                }
                 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                     <h3 class="font-extrabold text-slate-900 text-base">متابعة الطلبات الوظيفية الشخصية</h3>
                     <input type="search" id="employeeRequestSearch" placeholder="بحث في طلباتي..." aria-label="بحث في طلباتي" class="employee-search" />
@@ -1640,9 +1659,14 @@
         <dialog class="sheet wide" id="tickets" aria-label="طلبات الدعم">
             <div class="sheet-top">
                 <strong>طلبات الدعم</strong>
+                <a href="@Url.Action("Index", "Dashboard", new { open = "tickets" })">تحديث التذاكر</a>
                 <button type="button" data-close>إغلاق ×</button>
             </div>
             <div id="adminTicketsSection" class="panel p-6 rounded-2xl mb-6">
+                @if (ViewBag.TicketReadError is true)
+                {
+                    <p role="alert">تعذّر تحميل بعض التذاكر. تحقق من مجلد الدعم ومفاتيح حماية البيانات.</p>
+                }
                 <div class="flex flex-wrap justify-between items-center gap-3 mb-4 pb-3 border-b border-slate-100">
                     <div>
                         <h3 class="text-base font-extrabold text-slate-900">إدارة تذاكر الدعم وطلبات الصلاحيات</h3>
@@ -1844,9 +1868,14 @@
                         </select>
                     </div>
                     <textarea id="ticketDescription" rows="2" placeholder="اشرح المشكلة..." class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs"></textarea>
-                    <button type="button" onclick="createHelpdeskTicket()" class="w-full primary-btn py-2 rounded-xl font-bold text-xs">إرسال التذكرة</button>
+                    <p id="ticketReceipt" role="status" class="text-sm font-bold"></p>
+                    <button id="sendTicket" type="button" onclick="createHelpdeskTicket()" class="w-full primary-btn py-2 rounded-xl font-bold text-xs">إرسال التذكرة</button>
                 </div>
                 <div id="ticketsListContainer" class="space-y-2">
+                    @if (ViewBag.TicketReadError is true)
+                    {
+                        <p role="alert">تعذّر تحميل بعض التذاكر. تحقق من مجلد الدعم ومفاتيح حماية البيانات.</p>
+                    }
                     @foreach (var t in supportTickets)
                     {
                         <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-1">
@@ -2373,14 +2402,26 @@
             body.append('category', category); body.append('priority', priority); body.append('description', description);
             body.append('__RequestVerificationToken', getAntiForgeryToken());
 
-            const res = await requestSafe('/Dashboard/SubmitSupportTicket', {
+            const receipt = document.getElementById('ticketReceipt');
+            const send = document.getElementById('sendTicket');
+            if (send.disabled) return;
+            send.disabled = true;
+            receipt.textContent = 'جارٍ إرسال التذكرة…';
+            const res = await requestSafe('@Url.Action("SubmitSupportTicket", "Dashboard")', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'RequestVerificationToken': getAntiForgeryToken() },
                 body: body.toString()
             });
             const data = await readResult(res);
-            if (!data.success) { showLiveToast(data.message || 'تعذر فتح التذكرة.', true); return; }
+            send.disabled = false;
+            if (!data.success || !data.ticket?.ticketNo) {
+                receipt.textContent = res.status === 400 ? 'حدّث الصفحة ثم أعد الإرسال بعد التأكد من حسابك.' :
+                    (data.message || 'لم يتأكد حفظ التذكرة. راجع تذاكرك قبل إعادة المحاولة.');
+                showLiveToast(receipt.textContent, true);
+                return;
+            }
             const t = data.ticket;
+            receipt.textContent = 'تم حفظ التذكرة ' + t.ticketNo + ' وهي متاحة لمدير النظام.';
             document.getElementById('ticketsListContainer')?.insertAdjacentHTML('afterbegin', `<div class="bg-white border border-blue-200 rounded-xl p-3 space-y-1"><div class="flex justify-between"><span class="font-extrabold text-blue-700">${safeText(t.ticketNo)} — ${safeText(t.category)}</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${safeText(t.status)}</span></div><p class="text-slate-700 text-[11px]">${safeText(t.summary)}</p></div>`);
             if (!overrideDesc && descEl instanceof HTMLTextAreaElement) descEl.value = '';
             showLiveToast(`تم فتح التذكرة ${t.ticketNo}.`);
@@ -2460,6 +2501,15 @@
             document.getElementById('employeeSearchEmpty')?.classList.toggle('hidden', !query || matches > 0);
         });
 
+        if (activeRoleForUtility === 'Admin' && new URLSearchParams(location.search).get('open') === 'tickets') {
+            openSheet('tickets');
+        }
+        if (activeRoleForUtility === 'Manager' && new URLSearchParams(location.search).get('open') === 'review') {
+            document.getElementById('requestSearchInput').value = '';
+            document.getElementById('typeFilterSelect').value = 'All';
+            currentStatusFilter = 'All';
+            openSheet('review');
+        }
         if (['HR', 'Manager'].includes(activeRoleForUtility)) {
             filterRequests(currentStatusFilter);
         }

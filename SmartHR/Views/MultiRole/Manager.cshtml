@@ -758,7 +758,8 @@
         </section>
         @if (canWrite)
         {
-            <p class="hint">للموافقة على طلب أو رفضه، ارجع للنظرة العامة واختر «مساحتي» ثم «مراجعة طلبات الفريق».</p>
+            <a class="hint" style="display:block;color:var(--accent);font-weight:800;text-decoration:underline"
+               href="@Url.Action("Index", "Dashboard", new { open = "review" })">مراجعة طلبات الفريق (@pendingCount قيد المراجعة) ←</a>
         }
     </main>
 
@@ -893,7 +894,7 @@
                 @foreach (var item in history)
                 {
                     var state = item.Manager == "Rejected" ? (item.Note == "ألغى الموظف الطلب" ? "ألغاه الموظف" : "رفض أولي")
-                        : item.Hr == "Rejected" ? "رفض نهائي" : item.Hr == "Approved" ? "اعتماد نهائي" : "بانتظار الموارد البشرية";
+                    : item.Hr == "Rejected" ? "رفض نهائي" : item.Hr == "Approved" ? "اعتماد نهائي" : "بانتظار الموارد البشرية";
                     <div class="line">
                         <div>
                             <b>@item.Name</b><small>#@item.Id · @item.Title</small>
