@@ -59,9 +59,22 @@ namespace SmartHR_Platform.Controllers
         string UpdatedAtText
     );
 
-    public sealed record DepartureRisk(string Scope, int Active, int Measured, int High);
+    public sealed record DepartureRisk(string Scope, int Active, int Measured, int High, int Medium = 0);
 
-    internal sealed class RiskSet
+    public sealed record HrStabilityMetrics(
+        double Score,
+        string Level,
+        bool HasEnoughData,
+        int TotalEmployees,
+        int TotalRequests,
+        double ApprovalRate,
+        double RejectionRate,
+        double RaiseApprovalRate,
+        int HighRiskCount,
+        int MeasuredRiskCount
+    );
+
+    public sealed class RiskSet
     {
         public List<AttritionPrediction> Rows { get; }
         public DepartureRisk Summary { get; }
@@ -69,7 +82,7 @@ namespace SmartHR_Platform.Controllers
         private RiskSet(string scope, int active, List<AttritionPrediction> rows)
         {
             Rows = rows;
-            Summary = new DepartureRisk(scope, active, rows.Count, rows.Count(IsHigh));
+            Summary = new DepartureRisk(scope, active, rows.Count, rows.Count(IsHigh), rows.Count(IsMedium));
         }
 
         public static double Percent(AttritionPrediction prediction) =>
@@ -80,6 +93,17 @@ namespace SmartHR_Platform.Controllers
             var label = prediction.RiskLevel?.Trim() ?? "";
             return label.Equals("high", StringComparison.OrdinalIgnoreCase)
                 || label.Contains("مرتفع") || label.Contains("عالي") || Percent(prediction) >= 70;
+        }
+
+        public static bool IsMedium(AttritionPrediction prediction)
+        {
+            if (IsHigh(prediction)) return false;
+            var label = prediction.RiskLevel?.Trim() ?? "";
+            var pct = Percent(prediction);
+            return label.Equals("medium", StringComparison.OrdinalIgnoreCase)
+                || label.Equals("moderate", StringComparison.OrdinalIgnoreCase)
+                || label.Contains("متوسط")
+                || (pct >= 40 && pct < 70);
         }
 
         public static RiskSet Load(AppDbContext db, int? directManagerId)
@@ -126,6 +150,7 @@ namespace SmartHR_Platform.Controllers
     )
     {
         public DepartureRisk? Risk { get; init; }
+        public HrStabilityMetrics? Stability { get; init; }
     }
 
     public interface IDashboardService
@@ -133,6 +158,8 @@ namespace SmartHR_Platform.Controllers
         (bool IsAuthenticated, string Role, string UserName) BindSession(ISession session, string? loginIdentifier = null);
         (string? Key, string? Name) Attachment(int id);
         DashboardViewData GetDashboardData(string role, string employeeName);
+        HrStabilityMetrics CalculateHrStability(RiskSet? preloadedRisk = null);
+        HrStabilityMetrics CalculateStability(RiskSet? preloadedRisk = null);
         Task SubmitRequestAsync(EmployeeRequest model, IFormFile? attachmentFile, bool isAnonymous, string contentRootPath);
         bool EditRequest(int id, string? details, DateTime? startDate, DateTime? endDate, string? exitTime, decimal? advanceAmount, decimal? currentSalary, decimal? requestedRaiseAmount);
         bool CancelRequest(int id);
@@ -285,16 +312,13 @@ namespace SmartHR_Platform.Controllers
             if (string.IsNullOrWhiteSpace(text))
                 return true;
 
-            // رموز ترميز تالفة معروفة أو علامات استبدال
-            if (text.Contains("مŠ") || text.Contains("م\u0640") || text.Contains('\uFFFD') || text.Contains("؟") && text.Contains("م"))
+            if (text.Contains("مŠ") || text.Contains("م\u0640") || text.Contains('\uFFFD') || (text.Contains("؟") && text.Contains("م")))
                 return true;
 
-            // مقاطع غير مألوفة ناتجة عن خلل ترميز العربية
             string[] badFragments = ["نؤم", "ءنŠم", "ءن", "ؤم", "Š", "050050", "0050"];
             if (badFragments.Any(f => text.Contains(f, StringComparison.OrdinalIgnoreCase)))
                 return true;
 
-            // تكرار مفرط لحرف الميم أو "050" أو النقاط
             if (text.Count(c => c == 'م') >= 4 && (text.Contains('…') || text.Contains("...")))
                 return true;
 
@@ -309,7 +333,6 @@ namespace SmartHR_Platform.Controllers
             if (zeroFiftyCount >= 2)
                 return true;
 
-            // إذا كان النص يحتوي على حروف عربية ولكنه يتضمن رموزاً غير عربية شاذة متناثرة
             bool hasArabic = text.Any(c => c is >= '\u0600' and <= '\u06FF');
             if (hasArabic)
             {
@@ -459,7 +482,6 @@ namespace SmartHR_Platform.Controllers
                 if (_role == "Manager")
                 {
                     ui.CurrentSalary = null;
-                    // The manager queue reflects the first stage only.
                     if (row.ManagerStatus == "Approved") ui.Status = RequestStatus.Approved;
                 }
                 if (ui.IsAnonymous) ui.CurrentSalary = null;
@@ -467,6 +489,72 @@ namespace SmartHR_Platform.Controllers
                     ui.AttachmentPath = $"/Dashboard/DownloadAttachment/{row.RequestId}";
                 return ui;
             }).ToList();
+        }
+
+        public HrStabilityMetrics CalculateStability(RiskSet? preloadedRisk = null)
+            => CalculateHrStability(preloadedRisk);
+
+        public HrStabilityMetrics CalculateHrStability(RiskSet? preloadedRisk = null)
+        {
+            var risk = preloadedRisk ?? RiskSet.Load(_dbContext, null);
+            int totalEmployees = _dbContext.Employees.AsNoTracking().Count(e => e.Status == "Active");
+            var requests = _dbContext.EmployeeRequests.AsNoTracking()
+                .Where(r => r.RequestType != "AnonymousReport")
+                .Select(r => new { r.RequestType, r.ManagerStatus, r.HRStatus })
+                .ToList();
+
+            int openTickets;
+            lock (_syncLock)
+            {
+                openTickets = _supportTickets.Count(t => t.Status is "مفتوحة" or "قيد المعالجة");
+            }
+
+            if (requests.Count == 0 && risk.Rows.Count == 0)
+            {
+                return new HrStabilityMetrics(100.0, "بانتظار بيانات كافية", false, totalEmployees, 0, 0, 0, 100, risk.Summary.High, 0);
+            }
+
+            int totalRequests = requests.Count;
+            int approved = requests.Count(r => r.HRStatus == "Approved");
+            int rejected = requests.Count(r => r.HRStatus == "Rejected" || r.ManagerStatus == "Rejected");
+            int pending = Math.Max(0, totalRequests - approved - rejected);
+
+            double approvalRate = totalRequests > 0 ? (double)approved / totalRequests * 100.0 : 100.0;
+            double rejectionRate = totalRequests > 0 ? (double)rejected / totalRequests * 100.0 : 0.0;
+            double pendingRatio = totalRequests > 0 ? (double)pending / totalRequests : 0.0;
+
+            var raises = requests.Where(r => r.RequestType == "SalaryIncrease").ToList();
+            double raiseApprovalRate = raises.Count == 0
+                ? 100.0
+                : (double)raises.Count(r => r.HRStatus == "Approved") / raises.Count * 100.0;
+
+            double avgRiskPct = risk.Rows.Count > 0
+                ? risk.Rows.Average(RiskSet.Percent)
+                : 0.0;
+
+            double retentionComponent = (100.0 - avgRiskPct) * 0.35;
+            double approvalComponent = approvalRate * 0.25;
+            double rejectionComponent = (100.0 - rejectionRate) * 0.20;
+            double raiseComponent = raiseApprovalRate * 0.10;
+            double ticketPressure = totalEmployees > 0 ? Math.Clamp((double)openTickets / totalEmployees, 0, 1) : 0;
+            double opsComponent = ((1.0 - pendingRatio * 0.5) * (1.0 - ticketPressure)) * 100.0 * 0.10;
+
+            double score = Math.Round(Math.Clamp(
+                retentionComponent + approvalComponent + rejectionComponent + raiseComponent + opsComponent,
+                0, 100), 1);
+
+            string level = score switch
+            {
+                >= 85 => "ممتاز",
+                >= 70 => "مستقر",
+                >= 50 => "يحتاج متابعة",
+                _ => "حرج"
+            };
+
+            return new HrStabilityMetrics(
+                score, level, true, totalEmployees, totalRequests,
+                Math.Round(approvalRate, 1), Math.Round(rejectionRate, 1), Math.Round(raiseApprovalRate, 1),
+                risk.Summary.High, risk.Summary.Measured);
         }
 
         private List<DepartmentStabilityItem> BuildDepartmentStabilities(List<AttritionPrediction> latestPredictions)
@@ -570,7 +658,6 @@ namespace SmartHR_Platform.Controllers
 
         public DashboardViewData GetDashboardData(string role, string employeeName)
         {
-            // Do not grant permissions based on the parameters supplied by callers.
             var normalizedRole = _role;
             var normalizedName = _actor?.FullName ?? "";
             bool canViewCompanyAnalytics = _role == "HR";
@@ -583,10 +670,15 @@ namespace SmartHR_Platform.Controllers
                 "HR" => RiskSet.Load(_dbContext, null),
                 _ => null
             };
+            var stability = _role == "HR" ? CalculateHrStability(risk) : null;
             var latestPredictions = risk?.Rows ?? new List<AttritionPrediction>();
 
             int satisfactionScore = 0;
-            if (latestPredictions.Count > 0)
+            if (stability != null && stability.HasEnoughData)
+            {
+                satisfactionScore = (int)Math.Round(stability.Score);
+            }
+            else if (latestPredictions.Count > 0)
             {
                 var avgRiskPct = latestPredictions.Average(p => NormalizeRiskPercent((double)p.RiskProbability));
                 satisfactionScore = Math.Clamp((int)Math.Round(100.0 - avgRiskPct), 10, 99);
@@ -657,7 +749,7 @@ namespace SmartHR_Platform.Controllers
                     DepartmentStabilities: departmentStabilities,
                     HighRiskEmployees: highRiskEmployees
                 )
-                { Risk = risk?.Summary };
+                { Risk = risk?.Summary, Stability = stability };
             }
         }
 
@@ -845,7 +937,6 @@ namespace SmartHR_Platform.Controllers
             const string unavailable = "بعض الطلبات خارج صلاحيتك أو تغيرت حالتها. حدّث الصفحة.";
             if (rows.Count != ids.Length) return (false, unavailable, null);
 
-            // There is only one shared note column. Preserve the manager's text.
             if (hr && !bulk && !string.IsNullOrWhiteSpace(note))
             {
                 var combined = (rows[0].ManagerNote ?? "") + " | HR: " + finalNote;
@@ -859,6 +950,19 @@ namespace SmartHR_Platform.Controllers
             bool saved = strategy.Execute(() =>
             {
                 using var tx = _dbContext.Database.BeginTransaction();
+
+                var raiseTargets = hr && approve
+                    ? _dbContext.EmployeeRequests
+                        .Include(r => r.Employee)
+                        .Where(r => ids.Contains(r.RequestId)
+                                    && r.EmployeeId != null
+                                    && r.RequestType == "SalaryIncrease"
+                                    && r.HRStatus != "Approved"
+                                    && r.RequestedRaiseAmount != null
+                                    && r.RequestedRaiseAmount > 0)
+                        .ToList()
+                    : new List<DbRequest>();
+
                 int count;
                 if (!hr)
                     count = eligible.ExecuteUpdate(set => set
@@ -871,6 +975,16 @@ namespace SmartHR_Platform.Controllers
                         .SetProperty(r => r.ManagerNote, r => (r.ManagerNote ?? "") + " | HR: " + finalNote));
 
                 if (count != ids.Length) { tx.Rollback(); return false; }
+
+                foreach (var req in raiseTargets)
+                {
+                    if (req.Employee == null) continue;
+                    var baseSalary = req.CurrentSalary ?? req.Employee.CurrentSalary;
+                    req.Employee.CurrentSalary = decimal.Round(baseSalary + req.RequestedRaiseAmount!.Value, 2);
+                }
+                if (raiseTargets.Count > 0)
+                    _dbContext.SaveChanges();
+
                 tx.Commit();
                 return true;
             });
@@ -1003,21 +1117,23 @@ namespace SmartHR_Platform.Controllers
         public byte[] BuildExecutiveReportBytes()
         {
             if (_role is not ("Admin" or "HR")) throw new UnauthorizedAccessException();
+            var risk = RiskSet.Load(_dbContext, null);
+            var stability = CalculateHrStability(risk);
             var totalRequests = _dbContext.EmployeeRequests.Count();
             var pendingRequests = _dbContext.EmployeeRequests.Count(r => r.RequestType != "AnonymousReport" &&
                 r.ManagerStatus != "Rejected" && r.HRStatus == "Pending");
             var approvedRequests = _dbContext.EmployeeRequests.Count(r => r.ManagerStatus == "Approved" && r.HRStatus == "Approved");
             var anonymousReports = _dbContext.EmployeeRequests.Count(r => r.RequestType == "AnonymousReport");
-            var highRiskCount = RiskSet.Load(_dbContext, null).Summary.High;
 
             var reportContent =
                 $"=== التقرير التنفيذي الشهري لاستقرار الكفاءات (SmartHR Enterprise) ===\n" +
                 $"تاريخ الإصدار: {DateTime.Now:yyyy-MM-dd HH:mm}\n" +
+                $"مؤشر الاستقرار الديناميكي: {stability.Score}% ({stability.Level})\n" +
                 $"إجمالي الطلبات المسجلة: {totalRequests}\n" +
                 $"الطلبات قيد الانتظار: {pendingRequests}\n" +
                 $"الطلبات المعتمدة نهائياً: {approvedRequests}\n" +
                 $"البلاغات السرية المسجلة: {anonymousReports}\n" +
-                $"الموظفون ذوو الخطورة المرتفعة (AI): {highRiskCount}\n";
+                $"الموظفون ذوو الخطورة المرتفعة (AI): {risk.Summary.High}\n";
 
             return Encoding.UTF8.GetBytes(reportContent);
         }
@@ -1056,6 +1172,13 @@ namespace SmartHR_Platform.Controllers
             return _dashboardService.BindSession(HttpContext.Session);
         }
 
+        private IActionResult PortalConflictView(string targetRole)
+        {
+            Response.StatusCode = 403;
+            ViewData["TargetRole"] = targetRole;
+            return View("~/Views/Shared/PortalConflict.cshtml");
+        }
+
         [HttpGet]
         public IActionResult DownloadAttachment(int id)
         {
@@ -1088,7 +1211,6 @@ namespace SmartHR_Platform.Controllers
             return View();
         }
 
-        // اسم البوابة يحدّد الدور المطلوب فقط. الصلاحية الفعلية تُقرأ من الحساب.
         private static string? PortalRole(string? value) => value?.Trim().ToLowerInvariant() switch
         {
             "employee" => "Employee",
@@ -1098,7 +1220,6 @@ namespace SmartHR_Platform.Controllers
             _ => null
         };
 
-        // Portal selection never changes the authenticated role.
         private static bool AllowsPortal(string role, string portal) =>
             (portal is "Employee" or "Manager" or "HR" or "Admin") &&
             (role == "Admin" || role == portal);
@@ -1145,7 +1266,7 @@ namespace SmartHR_Platform.Controllers
             if (session.IsAuthenticated)
             {
                 if (AllowsPortal(session.Role, portal)) return RedirectToAction("Index");
-                return StatusCode(403, "أنت مسجّل بحساب من بوابة أخرى. سجّل الخروج قبل تبديل الحساب.");
+                return PortalConflictView(portal);
             }
             return PortalPage(portal, new LoginViewModel());
         }
@@ -1182,7 +1303,7 @@ namespace SmartHR_Platform.Controllers
             if (previous.IsAuthenticated)
             {
                 if (AllowsPortal(previous.Role, portal)) return RedirectToAction("Index");
-                return StatusCode(403, "سجّل الخروج من الحساب الحالي قبل الدخول من بوابة أخرى.");
+                return PortalConflictView(portal);
             }
 
             if (!ModelState.IsValid || string.IsNullOrWhiteSpace(model.Identifier) ||
@@ -1193,7 +1314,6 @@ namespace SmartHR_Platform.Controllers
             if (user == null)
                 return PortalPage(portal, model, "بيانات الدخول غير صحيحة أو الحساب غير نشط.");
 
-            // لا تُنشأ جلسة إذا كانت كلمة المرور صحيحة لكن البوابة خاطئة.
             if (!AllowsPortal(user.Role, portal))
                 return PortalPage(portal, model, "هذا الحساب غير مخوّل للدخول من هذه البوابة. اختر البوابة المخصّصة لحسابك.");
 
@@ -1213,11 +1333,23 @@ namespace SmartHR_Platform.Controllers
             return RedirectToAction("Index");
         }
 
-        public IActionResult Logout()
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult Logout(string? targetRole = null)
         {
             ApplyNoCacheHeaders();
             HttpContext.Session.Clear();
-            return RedirectToAction("PublicHome", "Dashboard");
+            var portal = PortalRole(targetRole);
+            return portal != null
+                ? RedirectToAction(nameof(Login), new { role = portal })
+                : RedirectToAction("PublicHome", "Dashboard");
+        }
+
+        [HttpGet]
+        public IActionResult StabilityMetrics()
+        {
+            if (!HasRole("HR", "Admin")) return StatusCode(403);
+            return Json(_dashboardService.CalculateHrStability());
         }
 
         public IActionResult Index()
@@ -1250,6 +1382,7 @@ namespace SmartHR_Platform.Controllers
             ViewBag.DepartmentStabilities = data.DepartmentStabilities;
             ViewBag.HighRiskEmployees = data.HighRiskEmployees;
             ViewBag.DepartureRisk = data.Risk;
+            ViewBag.HrStability = data.Stability;
 
             return View(data.VisibleRequests);
         }

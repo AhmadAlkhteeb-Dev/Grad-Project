@@ -90,6 +90,9 @@
     var recentDecisions = ViewBag.RecentDecisions as List<SmartHR_Platform.Controllers.RecentDecisionItem> ?? new();
     var departmentStabilities = ViewBag.DepartmentStabilities as List<SmartHR_Platform.Controllers.DepartmentStabilityItem> ?? new();
     var highRiskEmployees = ViewBag.HighRiskEmployees as List<SmartHR_Platform.Controllers.HighRiskEmployeeItem> ?? new();
+    var hrStability = ViewBag.HrStability as SmartHR_Platform.Controllers.HrStabilityMetrics;
+    var departureRisk = ViewBag.DepartureRisk as SmartHR_Platform.Controllers.DepartureRisk;
+    var hrRiskReasons = ViewBag.HrRiskReasons as System.Collections.IEnumerable;
     var priorityRequests = Model
         .Where(r => r.Status == SmartHR_Platform.Models.RequestStatus.Pending &&
                    (r.Type == SmartHR_Platform.Models.RequestType.Resignation ||
@@ -163,7 +166,7 @@
     <script>
         (() => {
             let mode = 'dark';
-            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') mode = 'light'; } catch {}
+            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') mode = 'light'; } catch { }
             document.documentElement.dataset.theme = mode;
         })();
     </script>
@@ -420,7 +423,7 @@
             display: grid;
             grid-template-columns: repeat(auto-fit,minmax(min(165px,100%),1fr));
             gap: 16px;
-            margin-bottom: 50px
+            margin-bottom: 32px
         }
 
             .metrics article {
@@ -462,6 +465,19 @@
                 font-variant-numeric: tabular-nums
             }
 
+        .hr-bar {
+            background: var(--paper);
+            border: 1px solid var(--edge);
+            border-radius: 18px;
+            padding: 16px 20px;
+            margin-bottom: 44px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px
+        }
+
         dialog {
             background: var(--paper);
             color: var(--ink);
@@ -483,7 +499,6 @@
         body:has(dialog[open]) {
             overflow: hidden
         }
-
 
         #tasks .task-search {
             margin: 16px 18px 0;
@@ -906,7 +921,11 @@
             <a class="wordmark" href="#dashboardTop" aria-label="SmartHR الرئيسية" dir="ltr">Smart<span>HR</span></a>
             <div class="controls">
                 <button type="button" id="themeSwitch">الوضع النهاري</button>
-                <a href="@Url.Action("Logout", "Dashboard")">تسجيل الخروج</a>
+                <form asp-controller="Dashboard" asp-action="Logout" method="post" class="inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="targetRole" value="@currentRole" />
+                    <button type="submit" class="bg-transparent border-0 p-0 text-inherit font-inherit">تسجيل الخروج</button>
+                </form>
             </div>
         </div>
     </header>
@@ -987,7 +1006,6 @@
                 <article>قيد المراجعة<strong>@pendingCount</strong></article>
                 <article>تمت الموافقة<strong>@approvedCount</strong></article>
                 <article>مرفوضة<strong>@rejectedCount</strong></article>
-
             </section>
         }
         @if (isReview)
@@ -997,12 +1015,36 @@
                 <article>قيد المراجعة<strong class="pending-counter-val">@pendingCount</strong></article>
                 <article>@acceptedLabel<strong class="sumDone">@approvedCount</strong></article>
                 <article>مرفوضة<strong class="sumRejected">@rejectedCount</strong></article>
-
                 @if (currentRole == "HR")
                 {
                     <article>البلاغات السرية<strong>@anonymousCount</strong></article>
                 }
             </section>
+
+            @if (currentRole == "HR" && (hrStability != null || departureRisk != null))
+            {
+                <section class="hr-bar" aria-label="شريط مؤشرات الموارد البشرية">
+                    <div class="flex flex-wrap items-center gap-4 text-xs font-bold">
+                        @if (hrStability != null)
+                        {
+                            <span>مؤشر الاستقرار: <strong class="text-sm text-[var(--accent)]">@(hrStability.HasEnoughData ? $"{hrStability.Score:0.#}%" : "غير مكتمل")</strong></span>
+                        }
+                        @if (departureRisk != null)
+                        {
+                            <span>خطر مرتفع: <strong class="text-sm text-[var(--danger)]">@departureRisk.High</strong></span>
+                            <span>متوسط: <strong class="text-sm text-[var(--warm)]">@departureRisk.Medium</strong></span>
+                            <span>المقاسون: <strong class="text-sm">@departureRisk.Measured</strong></span>
+                        }
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a href="@Url.Action("HR", "MultiRole")" class="px-3.5 py-2 rounded-xl bg-[var(--brand)] text-white text-xs font-bold">لوحة HR التفصيلية</a>
+                        @if (hrRiskReasons != null)
+                        {
+                            <button type="button" data-open="analytics" class="px-3.5 py-2 rounded-xl bg-[var(--inset)] border border-[var(--edge)] text-xs font-bold">عرض أسباب الخطر</button>
+                        }
+                    </div>
+                </section>
+            }
         }
         @if (currentRole == "Admin" && canViewAuditTrail)
         {
@@ -1012,13 +1054,14 @@
             </section>
         }
     </main>
+
     <div id="liveToast" role="status" class="hidden fixed bottom-6 left-6 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-3">
         <span id="liveToastIcon" class="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center font-black">✓</span>
         <span id="liveToastText">تم تنفيذ الإجراء بنجاح.</span>
     </div>
+
     @if (isReview)
     {
-
         <dialog class="sheet wide" id="review" aria-label="مراجعة الطلبات">
             <div class="sheet-top">
                 <strong>مراجعة الطلبات</strong>
@@ -1092,7 +1135,6 @@
                                         <span class="text-xs font-black text-blue-700">#@req.Id</span>
                                         <h4 class="text-sm font-extrabold text-slate-900">@cleanEmpName</h4>
                                         <span class="text-xs text-slate-500">(@cleanDeptName — @GetTypeArabic(req.Type))</span>
-
                                         <span id="req-status-badge-@req.Id" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold @(req.Status == SmartHR_Platform.Models.RequestStatus.Approved ? "bg-emerald-100 text-emerald-800" : req.Status == SmartHR_Platform.Models.RequestStatus.Rejected ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800")">@(req.Status == SmartHR_Platform.Models.RequestStatus.Approved ? acceptedLabel : GetStatusArabic(req.Status))</span>
                                     </div>
                                     <p class="text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200">@cleanDetails</p>
@@ -1181,7 +1223,7 @@
                 <strong>إشعارات الطلبات</strong>
                 <button type="button" data-close>إغلاق ×</button>
             </div>
-            <div id="notifDropdown" class=" bg-white p-4 rounded-2xl shadow-xl border border-slate-200 z-50">
+            <div id="notifDropdown" class="bg-white p-4 rounded-2xl shadow-xl border border-slate-200 z-50">
                 <div class="flex justify-between items-center mb-3 pb-2 border-b border-slate-100">
                     <span class="font-bold text-xs text-slate-900">الطلبات المعلقة</span>
                     <span class="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md font-bold"><span class="pending-counter-val">@pendingCount</span> معلق</span>
@@ -1203,11 +1245,10 @@
                 </div>
             </div>
         </dialog>
-
     }
+
     @if (currentRole == "Manager")
     {
-
         <dialog class="sheet" id="teamRisk" aria-label="مخاطر المغادرة">
             <div class="sheet-top">
                 <strong>مخاطر المغادرة</strong>
@@ -1225,11 +1266,10 @@
                 }
             </section>
         </dialog>
-
     }
+
     @if (canViewCompanyAnalytics && currentRole == "HR")
     {
-
         <dialog class="sheet wide" id="analytics" aria-label="تحليلات الشركة">
             <div class="sheet-top">
                 <strong>تحليلات الشركة</strong>
@@ -1333,11 +1373,10 @@
                 </div>
             </section>
         </dialog>
-
     }
+
     @if (currentRole == "Employee")
     {
-
         <dialog class="sheet compact" id="newRequest" aria-label="تقديم طلب جديد">
             <div class="sheet-top">
                 <strong>تقديم طلب جديد</strong>
@@ -1425,7 +1464,6 @@
             </div>
             <form asp-action="SubmitRequest" method="post" enctype="multipart/form-data" class="space-y-4">
                 @Html.AntiForgeryToken()
-
                 <input type="hidden" name="Type" value="AnonymousWhistleblowing" />
                 <input type="hidden" name="isAnonymous" value="true" />
                 <p>تجنّب كتابة اسمك أو إرفاق ملف يكشف هويتك.</p>
@@ -1499,7 +1537,7 @@
                                     }
                                     @if (!string.IsNullOrEmpty(req.AttachmentPath))
                                     {
-                                        <a href="@req.AttachmentPath" target="_blank" class="bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-lg text-indigo-700 font-bold hover:bg-indigo-100">📎 عرض المرفق</a>
+                                        <a href="/Dashboard/DownloadAttachment/@req.Id" class="bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-lg text-indigo-700 font-bold hover:bg-indigo-100">📎 تنزيل المرفق ↓</a>
                                     }
                                 </div>
 
@@ -1545,11 +1583,10 @@
                 </div>
             </div>
         </dialog>
-
     }
+
     @if (currentRole == "HR")
     {
-
         <dialog class="sheet" id="hrExport" aria-label="التقارير">
             <div class="sheet-top">
                 <strong>التقارير</strong>
@@ -1593,15 +1630,13 @@
                             }
                         </div>
                     }
-
                 </div>
             </div>
         </dialog>
-
     }
+
     @if (currentRole == "Admin" && canViewAuditTrail)
     {
-
         <dialog class="sheet wide" id="tickets" aria-label="طلبات الدعم">
             <div class="sheet-top">
                 <strong>طلبات الدعم</strong>
@@ -1725,8 +1760,8 @@
                 </div>
             </div>
         </dialog>
-
     }
+
     <dialog class="sheet compact" id="editModal" aria-label="تعديل الطلب">
         <div class="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl">
             <div class="flex justify-between items-center pb-3 mb-4 border-b border-slate-100">
@@ -1756,6 +1791,7 @@
             </form>
         </div>
     </dialog>
+
     <dialog class="sheet compact" id="inspectModal" aria-label="معاينة الطلب">
         <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
             <div class="flex justify-between items-center pb-3 mb-4 border-b border-slate-100">
@@ -1867,6 +1903,7 @@
             </div>
         </div>
     </dialog>
+
     <script>
         function safeText(value) {
             const el = document.createElement('span');
@@ -1875,12 +1912,12 @@
         }
         async function requestSafe(url, options) {
             try { return await fetch(url, options); }
-            catch { return {ok:false}; }
+            catch { return { ok: false }; }
         }
         async function readResult(res) {
-            if (res.redirected) { location.assign('/Dashboard/Login'); return {success:false}; }
-            if (!res.ok) return {success:false,message:'تعذر تنفيذ العملية. حدّث الصفحة وتحقق من صلاحيتك.'};
-            return res.json().catch(()=>({success:false,message:'تعذر قراءة الرد.'}));
+            if (res.redirected) { location.assign('/Dashboard/PublicHome#portals'); return { success: false }; }
+            if (!res.ok) return { success: false, message: 'تعذر تنفيذ العملية. حدّث الصفحة وتحقق من صلاحيتك.' };
+            return res.json().catch(() => ({ success: false, message: 'تعذر قراءة الرد.' }));
         }
         let currentStatusFilter = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(initialStatusFilter));
         const activeRoleForUtility = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(currentRole));
@@ -1896,12 +1933,12 @@
         applyTheme(root.dataset.theme);
         themeSwitch.onclick = () => {
             applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
-            try { localStorage.setItem(themeKey, root.dataset.theme); } catch {}
+            try { localStorage.setItem(themeKey, root.dataset.theme); } catch { }
         };
         window.addEventListener('storage', e => { if (e.key === themeKey) applyTheme(e.newValue); });
         window.addEventListener('pageshow', e => {
             if (e.persisted) { location.reload(); return; }
-            try { applyTheme(localStorage.getItem(themeKey)); } catch {}
+            try { applyTheme(localStorage.getItem(themeKey)); } catch { }
         });
         const tasks = document.getElementById('tasks');
         const menuTrigger = document.getElementById('menuTrigger');
@@ -1917,8 +1954,8 @@
             const clear = document.getElementById('taskClear');
             const status = document.getElementById('taskStatus');
             const links = [...document.getElementById('taskLinks').children];
-            const normalize = value => value.toLowerCase().replace(/[أإآٱ]/g,'ا')
-                .replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ً-ْـ]/g,'').trim();
+            const normalize = value => value.toLowerCase().replace(/[أإآٱ]/g, 'ا')
+                .replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ً-ْـ]/g, '').trim();
             function searchTasks() {
                 const query = normalize(input.value);
                 const words = query.split(/\s+/);
@@ -1942,7 +1979,7 @@
             }
             function reset() { input.value = ''; searchTasks(); }
             clear.onclick = () => { reset(); input.focus(); };
-            input.addEventListener('input',searchTasks);
+            input.addEventListener('input', searchTasks);
             input.addEventListener('keydown', e => {
                 if (e.isComposing) return;
                 if (e.key === 'Escape' && input.value) { e.preventDefault(); reset(); }
@@ -1953,7 +1990,7 @@
                     else matches[0]?.focus();
                 }
             });
-            tasks.addEventListener('close',reset);
+            tasks.addEventListener('close', reset);
             menuTrigger.onclick = () => {
                 openSheet('tasks');
                 if (window.matchMedia('(pointer:fine)').matches) input.focus();
@@ -1977,6 +2014,9 @@
         });
         tasks.querySelectorAll('[data-tab]').forEach(btn => {
             btn.onclick = () => openUtilityTab(btn.dataset.tab);
+        });
+        document.querySelectorAll('[data-open]').forEach(btn => {
+            if (!btn.closest('#tasks')) btn.onclick = () => openSheet(btn.dataset.open);
         });
         function getAntiForgeryToken() {
             const el = document.querySelector('#antiForgeryTokenForm input[name="__RequestVerificationToken"]');
@@ -2065,11 +2105,10 @@
         }
 
         function syncCounters(pending, approved, rejected) {
-
             document.querySelectorAll('.sumDone').forEach(el => el.textContent = String(approved));
             document.querySelectorAll('.sumRejected').forEach(el => el.textContent = String(rejected));
             document.querySelectorAll('.pending-counter-val').forEach((el) => { if (el instanceof HTMLElement) el.innerText = String(pending); });
-            document.getElementById('noPending')?.classList.toggle('hidden',Number(pending)>0);
+            document.getElementById('noPending')?.classList.toggle('hidden', Number(pending) > 0);
         }
 
         function prependRecentDecision(reqId, empName, decisionLabel, note, timeText) {
@@ -2153,7 +2192,7 @@
                 showLiveToast('يرجى تحديد طلب واحد أو أكثر.', true);
                 return;
             }
-            if(ids.length > 100 || !confirm('تأكيد الموافقة على ' + ids.length + ' طلب؟')) { if(ids.length>100) showLiveToast('الحد الأقصى ١٠٠ طلب.',true); return; }
+            if (ids.length > 100 || !confirm('تأكيد الموافقة على ' + ids.length + ' طلب؟')) { if (ids.length > 100) showLiveToast('الحد الأقصى ١٠٠ طلب.', true); return; }
             const noteEl = document.getElementById('bulkApprovalNote');
             const note = noteEl instanceof HTMLInputElement ? noteEl.value : '';
             const res = await requestSafe('/Dashboard/BulkApprove', {
@@ -2188,7 +2227,6 @@
             const selectEl = document.getElementById('requestTypeSelect');
             if (!(selectEl instanceof HTMLSelectElement)) return;
             const val = selectEl.value;
-
 
             const dateRangeFields = document.getElementById('dateRangeFields');
             const endDateWrapper = document.getElementById('endDateWrapper');
@@ -2286,11 +2324,11 @@
                     && (selectedType === 'All' || type === selectedType)
                     && (!query || search.includes(query));
                 item.style.display = ok ? 'block' : 'none';
-                if (!ok) { const cb=item.querySelector('.bulk-checkbox'); if(cb) cb.checked=false; }
+                if (!ok) { const cb = item.querySelector('.bulk-checkbox'); if (cb) cb.checked = false; }
             });
-            document.getElementById('reviewEmpty')?.classList.toggle('hidden', [...document.querySelectorAll('.request-item')].some(el=>el.style.display!=='none'));
-            const master=document.getElementById('selectAllPending');
-            if(master) master.checked=false;
+            document.getElementById('reviewEmpty')?.classList.toggle('hidden', [...document.querySelectorAll('.request-item')].some(el => el.style.display !== 'none'));
+            const master = document.getElementById('selectAllPending');
+            if (master) master.checked = false;
             updateBulkCount();
         }
 
@@ -2422,8 +2460,7 @@
             document.getElementById('employeeSearchEmpty')?.classList.toggle('hidden', !query || matches > 0);
         });
 
-        if (['HR','Manager'].includes(activeRoleForUtility)) {
-
+        if (['HR', 'Manager'].includes(activeRoleForUtility)) {
             filterRequests(currentStatusFilter);
         }
         handleRequestTypeChange();

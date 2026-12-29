@@ -31,10 +31,12 @@ namespace SmartHR.Controllers
     public class MultiRoleService : IMultiRoleService
     {
         private readonly AppDbContext _db;
+        private readonly IDashboardService _dashboard;
 
-        public MultiRoleService(AppDbContext db)
+        public MultiRoleService(AppDbContext db, IDashboardService dashboard)
         {
             _db = db;
+            _dashboard = dashboard;
         }
 
         private static string RequestState(string manager, string hr)
@@ -104,13 +106,15 @@ namespace SmartHR.Controllers
         public HrDashboardViewModel BuildHrDashboard()
         {
             var risk = CompanyRisk;
+            var stability = _dashboard.CalculateHrStability(risk);
             return new HrDashboardViewModel
             {
                 TotalEmployees = risk.Summary.Active,
                 CriticalAtRisk = risk.Summary.High,
                 TotalTurnoverCost = 3000000m,
-                CompanyStabilityIndex = risk.Rows.Count == 0 ? 0.0 :
-                    Math.Round(100.0 - risk.Rows.Average(RiskSet.Percent), 1)
+                CompanyStabilityIndex = stability.HasEnoughData
+                    ? stability.Score
+                    : (risk.Rows.Count == 0 ? 0.0 : Math.Round(100.0 - risk.Rows.Average(RiskSet.Percent), 1))
             };
         }
 
@@ -139,7 +143,6 @@ namespace SmartHR.Controllers
             _ => ""
         };
     }
-
 
     public sealed record HrRiskReason(string Name, double Percent, string Reason);
 
@@ -180,7 +183,6 @@ namespace SmartHR.Controllers
         }
     }
 
-
     public record Person(int Id, string Code, string Name, string Title, string Department, string Status,
         string? Email, decimal? Salary, int DepartmentId, int? ManagerId, int Level, int Absent, string? Risk);
     public record Decision(int Id, string Name, string Title, string? Details, string Manager, string Hr, string? Note);
@@ -196,6 +198,7 @@ namespace SmartHR.Controllers
         public int Department { get; set; }
         public int Manager { get; set; }
     }
+
     [AutoValidateAntiforgeryToken]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public sealed class MultiRoleController : Controller
@@ -221,7 +224,6 @@ namespace SmartHR.Controllers
             return RedirectToAction("PublicHome", "Dashboard", new { }, "portals");
         }
 
-        // Admin can open the original views. Mutation requires the actual role.
         private IActionResult? CheckAccess(string requiredRole, bool readOnly = false)
         {
             var session = _dashboard.BindSession(HttpContext.Session);
@@ -278,6 +280,9 @@ namespace SmartHR.Controllers
             var denied = CheckAccess("HR", true);
             if (denied != null) return denied;
             var risk = _service is MultiRoleService service ? service.CompanyRisk : RiskSet.Load(db, null);
+            var stability = _dashboard.CalculateHrStability(risk);
+            ViewBag.HrStability = stability;
+
             if (MultiRoles.Key(Me.Role) == "HR")
             {
                 ViewBag.DepartureRisk = risk.Summary;
@@ -360,7 +365,7 @@ namespace SmartHR.Controllers
             var day = value switch { DateOnly d => d.ToDateTime(TimeOnly.MinValue), DateTime t => t, _ => DateTime.MinValue };
             return day >= from && day < to;
         }
-        // Delegate both stages to the same service as DashboardController.
+
         [HttpPost]
         public IActionResult Decide(int id, bool hr, string choice, string? note)
         {
@@ -388,7 +393,7 @@ namespace SmartHR.Controllers
             try { db.SaveChanges(); return Back(true, ok); }
             catch (DbUpdateException) { return Back(true, "تعذّر الحفظ. تحقق من القيود والحقول المطلوبة وعدم تكرار البيانات."); }
         }
-        // Separate allowlist for admin edits. No payroll or account fields are bound.
+
         [HttpPost]
         public IActionResult AdminEdit([FromForm] int id, [FromForm] string? fullName, [FromForm] string? jobTitle)
         {
@@ -415,7 +420,6 @@ namespace SmartHR.Controllers
             var denied = CheckAccess("HR");
             if (denied != null) return denied;
 
-            // تعديل سجل موجود فقط. لا يُنشأ حساب من هذا المسار.
             if (!Request.HasFormContentType || Request.Form["id"].Count != 1 || id <= 0)
                 return BadRequest("اختر موظفًا موجودًا لتعديل بياناته.");
 
@@ -467,6 +471,7 @@ namespace SmartHR.Controllers
             e.Status = state;
             return Save("تم تحديث حالة الحساب.");
         }
+
         [HttpPost]
         public IActionResult Send(int id, bool hr, string kind, string body, int? score)
         {

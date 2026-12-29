@@ -3,7 +3,10 @@
 @using System.Collections.Generic
 @{
     Layout = null;
-    var achievements = Model.Achievements;
+    var employeeName = string.IsNullOrWhiteSpace(Model?.EmployeeName) ? "موظف" : Model.EmployeeName;
+    var department = string.IsNullOrWhiteSpace(Model?.Department) ? "غير محدد" : Model.Department;
+    var salary = Model?.Salary ?? 0m;
+    var achievements = Model?.Achievements;
     bool readOnly = ViewBag.ReadOnly is true;
     var inbox = ViewBag.Inbox as IEnumerable<SmartHR.Controllers.WorkNote>
         ?? System.Array.Empty<SmartHR.Controllers.WorkNote>();
@@ -23,7 +26,7 @@
     <script>
         (() => {
             let theme = 'dark';
-            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch {}
+            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch { }
             document.documentElement.dataset.theme = theme;
         })();
     </script>
@@ -566,12 +569,11 @@
 <body>
     <header>
         <div class="wrap bar">
-            <a class="back" href="@Url.Action("Index", "Dashboard")"><span aria-hidden="true">→</span> العودة للنظرة العامة</a>
+            <a class="back" asp-controller="Dashboard" asp-action="Index"><span aria-hidden="true">→</span> العودة للنظرة العامة</a>
             <span class="brand" dir="ltr">Smart<span>HR</span></span>
             <div class="tools">
                 <button type="button" id="themeSwitch">الوضع النهاري</button>
-                <form method="post" action="@Url.Action("Logout","Dashboard")">
-                    @Html.AntiForgeryToken()
+                <form asp-controller="Dashboard" asp-action="Logout" method="post" asp-antiforgery="true">
                     <button type="submit">تسجيل الخروج</button>
                 </form>
             </div>
@@ -582,13 +584,13 @@
             <span class="avatar" aria-hidden="true">
                 <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
                     <circle cx="12" cy="7" r="4" />
-                    <path d="M4 21v-2a8 6 0 0 1 16 0v2z" />
+                    <path d="M4 21v-2a8 8 0 0 1 16 0v2z" />
                 </svg>
             </span>
             <div>
                 <p>الملف الوظيفي</p>
-                <h1 id="employeeName">@Model.EmployeeName</h1>
-                <p>القسم الوظيفي · @Model.Department</p>
+                <h1 id="employeeName">@employeeName</h1>
+                <p>القسم الوظيفي · @department</p>
             </div>
             @if (readOnly)
             {
@@ -632,7 +634,7 @@
             <button class="close" type="button" data-close>إخفاء ×</button>
         </div>
         <div class="content">
-            <strong><bdi>@Model.Salary.ToString("C")</bdi></strong>
+            <strong><bdi>@salary.ToString("C")</bdi></strong>
             <p>تُغلق هذه النافذة تلقائيًا عند مغادرة التبويب.</p>
         </div>
     </dialog>
@@ -656,7 +658,7 @@
                     var body = message.Body ?? "";
                     int score = 0;
                     bool hasScore = rating && body.Length >= 6 && body.Substring(1, 5) == "/5 · "
-                    && int.TryParse(body.Substring(0, 1), out score) && score >= 1 && score <= 5;
+                        && int.TryParse(body.Substring(0, 1), out score) && score >= 1 && score <= 5;
                     <li class="mail-item @(rating ? "is-score" : "")" data-category="@message.Kind">
                         <span class="mail-icon" aria-hidden="true">@(rating ? "★" : "✉")</span>
                         <div>
@@ -668,7 +670,7 @@
                                 }
                                 <time dir="ltr" datetime="@message.At.ToString("O")" data-local>@message.At.UtcDateTime.ToString("yyyy/MM/dd HH:mm") UTC</time>
                             </div>
-                            <p>@(hasScore? body.Substring(6) : body)</p>
+                            <p>@(hasScore ? body.Substring(6) : body)</p>
                         </div>
                     </li>
                 }
@@ -716,19 +718,20 @@
                 const light = theme === 'light';
                 root.dataset.theme = light ? 'light' : 'dark';
                 byId('themeSwitch').textContent = light ? 'الوضع الليلي' : 'الوضع النهاري';
-                document.querySelector('meta[name="theme-color"]').content = light ? '#f5f5f5' : '#000000';
+                const meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.content = light ? '#f5f5f5' : '#000000';
             }
             applyTheme(root.dataset.theme);
             byId('themeSwitch').addEventListener('click', () => {
                 applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
-                try { localStorage.setItem(key,root.dataset.theme); } catch {}
+                try { localStorage.setItem(key, root.dataset.theme); } catch { }
             });
             window.addEventListener('storage', event => {
                 if (event.key === key) applyTheme(event.newValue);
             });
             window.addEventListener('pageshow', event => {
                 if (event.persisted) { location.reload(); return; }
-                try { applyTheme(localStorage.getItem(key)); } catch {}
+                try { applyTheme(localStorage.getItem(key) || root.dataset.theme); } catch { }
             });
             for (const button of document.querySelectorAll('.choice')) {
                 const panel = byId(button.getAttribute('aria-controls'));
@@ -759,7 +762,7 @@
             for (const stamp of document.querySelectorAll('time[data-local]')) {
                 const date = new Date(stamp.dateTime);
                 if (!Number.isNaN(date.getTime())) {
-                    stamp.textContent = date.toLocaleString('ar-JO-u-nu-latn',{dateStyle:'medium',timeStyle:'short'});
+                    stamp.textContent = date.toLocaleString('ar-JO-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
                     stamp.dir = 'auto';
                 }
             }

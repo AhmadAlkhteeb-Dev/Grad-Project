@@ -1,12 +1,26 @@
 ﻿@model SmartHR_Platform.Models.LoginViewModel
 @{
     Layout = null;
-    var portal = ViewBag.PortalRole as string;
+    var portal = (ViewBag.PortalRole as string)?.Trim();
+    if (portal is not ("Employee" or "Manager" or "HR" or "Admin"))
+    {
+        portal = "Employee";
+    }
     var ticket = ViewBag.PortalTicket as string;
+    var portalName = string.IsNullOrWhiteSpace(ViewBag.PortalName as string)
+        ? portal switch
+        {
+            "Manager" => "بوابة المدير المباشر",
+            "HR" => "بوابة الموارد البشرية",
+            "Admin" => "بوابة إدارة النظام",
+            _ => "بوابة الموظفين"
+        }
+        : (ViewBag.PortalName as string)!.Trim();
+
     var description = portal switch
     {
         "Manager" => "راجع طلبات فريقك وتابع القرارات المعلّقة.",
-        "HR" => "تابع مؤشرات الشركة وراجع طلبات الموظفين.",
+        "HR" => "تابع مؤشرات الاستقرار والخطر وراجع طلبات الموظفين.",
         "Admin" => "تابع أعمال المنصة ضمن صلاحيات إدارة النظام.",
         _ => "قدّم طلباتك وتابع حالتها واطّلع على إنجازاتك."
     };
@@ -20,7 +34,7 @@
     <script>
         (() => {
             let theme = 'dark';
-            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch {}
+            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch { }
             document.documentElement.dataset.theme = theme;
         })();
     </script>
@@ -209,7 +223,7 @@
         }
 
         h1 {
-            font-size: 32px
+            font-size: clamp(23px,3vw,32px)
         }
 
         .card-head p, .account-note, .footer {
@@ -219,6 +233,16 @@
 
         .card-head {
             margin-bottom: 25px
+        }
+
+        .hr-hint {
+            margin-top: 10px;
+            padding: 8px 12px;
+            border-radius: 12px;
+            background: #ffffff12;
+            border: 1px solid #ffffff26;
+            font-size: 12px;
+            color: #dbe9ff
         }
 
         .field {
@@ -301,6 +325,11 @@
                 transform: scale(.99)
             }
 
+            .submit:disabled {
+                opacity: .6;
+                cursor: not-allowed
+            }
+
         .account-note {
             border-top: 1px solid #ffffff21;
             padding-top: 18px;
@@ -331,37 +360,40 @@
         .art {
             text-align: center;
             position: relative;
-            min-width: 0
+            min-width: 0;
+            color: var(--tone);
+            transition: color 2s
         }
 
             .art svg {
                 width: 100%;
-                display: block;
-                color: var(--tone);
-                transition: color 2s;
-                filter: drop-shadow(0 0 12px currentColor)
+                height: auto;
+                display: block
             }
 
             .art h2 {
-                font-size: clamp(26px,3vw,42px);
+                font-size: clamp(25px,3vw,38px);
                 line-height: 1.55
             }
 
             .art p {
                 color: #dae4f5;
                 font-size: 16px;
-                margin: 14px auto 0
+                margin: 14px auto 0;
+                max-width: 400px;
+                line-height: 2
             }
 
-        .orbit {
-            transform-origin: 300px 178px;
-            animation: spin 40s linear infinite
+        .login-card {
+            animation: enter .45s ease-out
         }
 
-            .orbit:nth-child(even) {
-                animation-direction: reverse;
-                animation-duration: 56s
+        @@keyframes enter {
+            from {
+                opacity: 0;
+                transform: translateY(10px)
             }
+        }
 
         @@keyframes spin {
             to {
@@ -369,79 +401,17 @@
             }
         }
 
-        .paused .orbit {
+        .paused .orbit, .paused .art g {
             animation-play-state: paused
         }
 
         :focus-visible {
             outline: 3px solid var(--tone);
-            outline-offset: 4px
+            outline-offset: 3px
         }
 
         .palette:hover, .back-link:hover {
             background: #ffffff18
-        }
-
-        @@media(max-width:800px) {
-            .art {
-                display: none
-            }
-
-            .main {
-                display: block;
-                max-width: 470px;
-                flex: 0;
-                margin-block: auto
-            }
-
-            .header {
-                flex-wrap: wrap;
-                gap: 16px
-            }
-
-            .brand {
-                font-size: 20px
-            }
-
-            .actions {
-                gap: 6px
-            }
-
-            .palette, .back-link {
-                font-size: 12px;
-                padding: 8px 10px;
-                gap: 6px
-            }
-        }
-
-        @@media(max-width:460px) {
-            .actions {
-                width: 100%;
-                justify-content: space-between
-            }
-
-            .header {
-                padding-bottom: 4px
-            }
-
-            .login-card {
-                padding: 23px 19px
-            }
-
-            h1 {
-                font-size: 26px
-            }
-
-            input {
-                font-size: 16px
-            }
-        }
-
-        @@media(prefers-reduced-motion:reduce) {
-            * {
-                animation: none !important;
-                transition: none !important
-            }
         }
 
         body {
@@ -459,180 +429,12 @@
                 --tint: #fff1d6
             }
 
-        h1 {
-            font-size: clamp(23px,3vw,32px)
-        }
-
-        .art {
-            color: var(--tone);
-            transition: color 2s
-        }
-
-            .art svg {
-                filter: none;
-                width: 100%;
-                height: auto
-            }
-
-            .art h2 {
-                font-size: clamp(25px,3vw,38px)
-            }
-
-            .art p {
-                max-width: 400px;
-                line-height: 2
-            }
-
-        .login-card {
-            animation: enter .45s ease-out
-        }
-
-        @@keyframes enter {
-            from {
-                opacity: 0;
-                transform: translateY(10px)
-            }
-        }
-
         .a, .b, .c {
             display: none
         }
 
         body[data-look=A] .a, body[data-look=B] .b, body[data-look=C] .c {
             display: block
-        }
-
-        [data-look=A] {
-            background: var(--tint);
-            color: #14284c;
-            transition: background 2s
-        }
-
-            [data-look=A] .glow {
-                background: linear-gradient(110deg,#fff3,#fff 70%)
-            }
-
-                [data-look=A] .glow:before, [data-look=A] .glow:after {
-                    display: none
-                }
-
-            [data-look=A] .login-card {
-                background: #ffffffdc;
-                border: 1px solid white;
-                box-shadow: 0 18px 70px #13285415
-            }
-
-            [data-look=A] :is(.back-link,.palette,input) {
-                background: white;
-                border-color: #cfdaeb;
-                color: #172c52
-            }
-
-            [data-look=A] :is(.brand-caption,.footer,.card-head p,.account-note,.art p) {
-                color: #4a5c78
-            }
-
-            [data-look=A] :is(.account-note strong,.toggle,.art,.brand-name) {
-                color: var(--accent);
-                transition: color 2s
-            }
-
-            [data-look=A] .account-note {
-                border-color: #dde4ee
-            }
-
-            [data-look=A] input::placeholder {
-                color: #65748e
-            }
-
-            [data-look=A] .submit, [data-look=A] .brand-mark span {
-                background: var(--accent);
-                color: white
-            }
-
-            [data-look=A] .error, [data-look=A] .validation {
-                color: #ae2341
-            }
-
-            [data-look=A] svg {
-                color: inherit
-            }
-
-            [data-look=A] .art {
-                text-align: right;
-                align-self: center
-            }
-
-                [data-look=A] .art p {
-                    margin: 10px 0 0
-                }
-
-        .a g {
-            animation: flow 8s ease-in-out infinite alternate;
-            transform-origin: center
-        }
-
-        @@keyframes flow {
-            to {
-                transform: translateY(12px) scaleY(.84)
-            }
-        }
-
-        [data-look=B] .main {
-            display: flex;
-            justify-content: center;
-            position: relative;
-            padding: 32px 0
-        }
-
-        [data-look=B] .art {
-            position: absolute;
-            inset: 0;
-            z-index: -1;
-            display: grid;
-            place-items: center;
-            pointer-events: none
-        }
-
-            [data-look=B] .art svg {
-                height: 100%;
-                position: absolute;
-                width: 100%
-            }
-
-        [data-look=B] .login-card {
-            width: min(475px,100%);
-            backdrop-filter: blur(18px);
-            background: #0d142ecf;
-            box-shadow: 0 20px 100px #03071d80;
-            border-color: #ffffff38
-        }
-
-        [data-look=B] .card-head {
-            text-align: center
-        }
-
-        [data-look=B] .lock-symbol {
-            margin: 0 auto 16px;
-            border: 1px solid currentColor;
-            border-radius: 19px;
-            color: var(--tone);
-            width: 53px;
-            height: 53px;
-            display: grid;
-            place-items: center;
-            transition: color 2s;
-            box-shadow: inset 0 0 16px #ffffff14
-        }
-
-            [data-look=B] .lock-symbol:after {
-                content: "✦";
-                font-size: 27px
-            }
-
-        .b g {
-            transform-origin: 600px 340px;
-            animation: spin 95s linear infinite
         }
 
         [data-look=C] .main {
@@ -695,43 +497,6 @@
             }
         }
 
-        .paused .art g {
-            animation-play-state: paused
-        }
-
-        @@media(max-width:800px) {
-            [data-look=C] .main {
-                display: block;
-                padding: 0
-            }
-
-            [data-look=C] .art {
-                display: none
-            }
-
-            [data-look=B] .main {
-                padding: 8px 0
-            }
-        }
-
-        .actions {
-            flex-wrap: wrap
-        }
-
-        .header {
-            flex-wrap: wrap
-        }
-
-        .submit:disabled {
-            opacity: .6;
-            cursor: not-allowed
-        }
-
-        :focus-visible {
-            outline: 3px solid var(--tone);
-            outline-offset: 3px
-        }
-
         html[data-theme=light] body {
             background: var(--tint);
             color: #14284c;
@@ -756,6 +521,12 @@
             background: #f8faff;
             border-color: #b7c8e0;
             color: #172c52
+        }
+
+        html[data-theme=light] .hr-hint {
+            background: #edf4ff;
+            border-color: #bfd2ec;
+            color: #18325c
         }
 
         html[data-theme=light] :is(.brand-caption,.footer,.card-head p,.account-note) {
@@ -793,16 +564,6 @@
 
         html[data-theme=light] input:focus {
             border-color: var(--accent)
-        }
-
-        @@media(max-width: 600px) {
-            .header {
-                justify-content: center
-            }
-
-            .actions {
-                justify-content: center
-            }
         }
 
         body[data-portal=Employee] {
@@ -852,6 +613,75 @@
             html[data-theme=light] body[data-portal=Employee] .glow {
                 background: transparent
             }
+
+        @@media(max-width:800px) {
+            .art, [data-look=C] .art {
+                display: none
+            }
+
+            .main, [data-look=C] .main {
+                display: block;
+                max-width: 470px;
+                flex: 0;
+                margin-block: auto;
+                padding: 0
+            }
+
+            .header {
+                flex-wrap: wrap;
+                gap: 16px
+            }
+
+            .brand {
+                font-size: 20px
+            }
+
+            .actions {
+                gap: 6px
+            }
+
+            .palette, .back-link {
+                font-size: 12px;
+                padding: 8px 10px;
+                gap: 6px
+            }
+        }
+
+        @@media(max-width:600px) {
+            .header, .actions {
+                justify-content: center
+            }
+        }
+
+        @@media(max-width:460px) {
+            .actions {
+                width: 100%;
+                justify-content: space-between
+            }
+
+            .header {
+                padding-bottom: 4px
+            }
+
+            .login-card {
+                padding: 23px 19px
+            }
+
+            h1 {
+                font-size: 26px
+            }
+
+            input {
+                font-size: 16px
+            }
+        }
+
+        @@media(prefers-reduced-motion:reduce) {
+            * {
+                animation: none !important;
+                transition: none !important
+            }
+        }
     </style>
 </head>
 <body data-portal="@portal" data-look="C" data-color="2">
@@ -872,7 +702,11 @@
             <div class="card-head">
                 <div class="lock-symbol" aria-hidden="true"></div>
                 <h1 id="loginHeading">مرحبًا بك</h1>
-                <p>سجّل دخولك إلى @ViewBag.PortalName</p>
+                <p>سجّل دخولك إلى @portalName</p>
+                @if (portal == "HR")
+                {
+                    <div class="hr-hint">يتضمن الدخول إلى بوابة HR مؤشر الاستقرار، ملخص مخاطر المغادرة، وإدارة الملفات.</div>
+                }
             </div>
 
             @if (!string.IsNullOrWhiteSpace(Model?.ErrorMessage))
@@ -909,7 +743,18 @@
                 إذا تعذّر عليك الدخول، تواصل مع قسم تقنية المعلومات.
             </div>
         </section>
-        <section class="art"><div class="c"><svg viewBox="0 0 500 320"><g><path d="M250 142 l164 73 -164 73 -164 -73Z" fill="#92c4ff" fill-opacity=".76" stroke="#ffffffaa" /></g><g><path d="M250 87 l164 73 -164 73 -164 -73Z" fill="#719cff" fill-opacity=".76" stroke="#ffffffaa" /></g><g><path d="M250 32 l164 73 -164 73 -164 -73Z" fill="#ffdc9b" fill-opacity=".76" stroke="#ffffffaa" /></g><path d="M225 107v11m25-34v38m25-28v18" stroke="#16274c" stroke-width="13" stroke-linecap="round" /></svg><h2>@ViewBag.PortalName</h2><p>@description</p></div></section>
+        <section class="art">
+            <div class="c">
+                <svg viewBox="0 0 500 320">
+                    <g><path d="M250 142 l164 73 -164 73 -164 -73Z" fill="#92c4ff" fill-opacity=".76" stroke="#ffffffaa" /></g>
+                    <g><path d="M250 87 l164 73 -164 73 -164 -73Z" fill="#719cff" fill-opacity=".76" stroke="#ffffffaa" /></g>
+                    <g><path d="M250 32 l164 73 -164 73 -164 -73Z" fill="#ffdc9b" fill-opacity=".76" stroke="#ffffffaa" /></g>
+                    <path d="M225 107v11m25-34v38m25-28v18" stroke="#16274c" stroke-width="13" stroke-linecap="round" />
+                </svg>
+                <h2>@portalName</h2>
+                <p>@description</p>
+            </div>
+        </section>
     </main>
     <footer class="footer">جميع الحقوق محفوظة © @DateTime.Now.Year SmartHR Enterprise</footer>
     <script>
@@ -925,7 +770,7 @@
             applyTheme(root.dataset.theme);
             themeButton.addEventListener('click', () => {
                 applyTheme(root.dataset.theme === 'light' ? 'dark' : 'light');
-                try { localStorage.setItem('smarthr_theme_v1', root.dataset.theme); } catch {}
+                try { localStorage.setItem('smarthr_theme_v1', root.dataset.theme); } catch { }
             });
             window.addEventListener('storage', event => {
                 if (event.key === 'smarthr_theme_v1') applyTheme(event.newValue);
@@ -943,22 +788,22 @@
     </script>
     <script>
         (() => {
-         const body = document.body;
-         const toggle = document.querySelector('.palette');
-         const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-         let timer;
-         function rotate(){ body.dataset.color = String((Number(body.dataset.color)+1)%3); }
-         function configure(paused){
-           clearInterval(timer);
-           body.classList.toggle('paused',paused);
-           toggle.textContent = paused ? 'تشغيل التبديل' : 'تثبيت اللون';
-           toggle.setAttribute('aria-pressed',String(paused));
-           if (!paused && !document.hidden) timer=setInterval(rotate,8000);
-         }
-         toggle.addEventListener('click',()=>configure(!body.classList.contains('paused')));
-         document.addEventListener('visibilitychange',()=>configure(body.classList.contains('paused')));
-         reduced.addEventListener?.('change',()=>configure(reduced.matches));
-         configure(reduced.matches);
+            const body = document.body;
+            const toggle = document.querySelector('.palette');
+            const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+            let timer;
+            function rotate() { body.dataset.color = String((Number(body.dataset.color) + 1) % 3); }
+            function configure(paused) {
+                clearInterval(timer);
+                body.classList.toggle('paused', paused);
+                toggle.textContent = paused ? 'تشغيل التبديل' : 'تثبيت اللون';
+                toggle.setAttribute('aria-pressed', String(paused));
+                if (!paused && !document.hidden) timer = setInterval(rotate, 8000);
+            }
+            toggle.addEventListener('click', () => configure(!body.classList.contains('paused')));
+            document.addEventListener('visibilitychange', () => configure(body.classList.contains('paused')));
+            reduced.addEventListener?.('change', () => configure(reduced.matches));
+            configure(reduced.matches);
         })();
     </script>
 </body>

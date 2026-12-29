@@ -12,15 +12,12 @@ namespace SmartHR_Platform.Controllers
         {
             _logger = logger;
         }
+
         public IActionResult Index()
-        {
-            return View();
-        }
+            => RedirectToAction(nameof(DashboardController.PublicHome), "Dashboard");
 
         public IActionResult Privacy()
-        {
-            return View();
-        }
+            => RedirectToAction(nameof(DashboardController.PublicHome), "Dashboard");
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
         public IActionResult Error()

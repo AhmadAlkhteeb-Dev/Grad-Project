@@ -7,11 +7,13 @@
     var work = ViewBag.Work as SmartHR.Controllers.Board;
     var board = work?.HR == false ? work : null;
     bool canWrite = board != null && ViewBag.ReadOnly is false;
+    var managerName = string.IsNullOrWhiteSpace(Model?.ManagerName) ? "المدير المباشر" : Model.ManagerName;
+    var teamSize = Model?.TeamSize ?? 0;
     var staff = board?.Staff.Where(x => x.Status == "Active").ToList() ?? new List<SmartHR.Controllers.Person>();
     var requests = board?.Requests ?? new List<SmartHR.Controllers.Decision>();
     var queue = requests.Where(x => x.Manager == "Pending" && x.Hr == "Pending").ToList();
     var history = requests.Except(queue).ToList();
-    var pendingCount = board == null ? (Model.PendingTeamRequests?.Count ?? 0) : queue.Count;
+    var pendingCount = board == null ? (Model?.PendingTeamRequests?.Count ?? 0) : queue.Count;
     var approved = history.Count(x => x.Manager == "Approved");
     var rejected = history.Count(x => x.Manager == "Rejected");
     var count = approved + rejected + pendingCount;
@@ -38,7 +40,7 @@
     <script>
         (() => {
             let theme = 'dark';
-            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch {}
+            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch { }
             document.documentElement.dataset.theme = theme;
         })();
     </script>
@@ -127,7 +129,7 @@
             border-bottom: 1px solid var(--line)
         }
 
-        .bar, .tools, .profile, .dialog-head, .mail-head, .mail-filters {
+        .bar, .tools, .profile, .dialog-head {
             display: flex;
             align-items: center;
             flex-wrap: wrap;
@@ -154,25 +156,25 @@
             gap: 20px
         }
 
-        .back, #themeSwitch, .close, .mail-filters button {
+        .back, #themeSwitch, .close {
             padding: 9px 15px;
             background: var(--soft);
             border: 1px solid var(--line);
             border-radius: 12px
         }
 
-        .back, .mail-filters [aria-pressed=true] {
+        .back {
             background: #23476f;
             border-color: #23476f;
             color: white
         }
 
-            .back:hover, #themeSwitch:hover, .close:hover, .mail-filters button:hover {
+            .back:hover, #themeSwitch:hover, .close:hover {
                 border-color: var(--accent)
             }
 
         .profile {
-            margin: clamp(24px,5vw,48px) 0 28px;
+            margin: clamp(24px,5vw,48px) 0 22px;
             padding: clamp(26px,5vw,56px);
             position: relative;
             overflow: hidden;
@@ -206,10 +208,16 @@
                 animation: pulse 6s ease-in-out infinite alternate
             }
 
+            .profile p:first-child {
+                color: #ffd38c;
+                font-weight: 800
+            }
+
         .choices {
             display: grid;
             grid-template-columns: repeat(2,minmax(0,1fr));
-            gap: 18px
+            gap: 18px;
+            padding-bottom: 22px
         }
 
         .choice {
@@ -217,7 +225,7 @@
             flex-direction: column;
             align-items: flex-start;
             text-align: right;
-            gap: 12px;
+            gap: 7px;
             background: var(--panel);
             border: 1px solid var(--line);
             border-radius: 22px;
@@ -232,8 +240,19 @@
             }
 
             .choice b {
+                display: flex;
+                align-items: center;
+                gap: 12px;
                 font-size: 19px;
                 font-weight: 800
+            }
+
+            .choice em {
+                font: 700 14px Arial,sans-serif;
+                background: var(--soft);
+                color: var(--accent);
+                border-radius: 10px;
+                padding: 8px 11px
             }
 
             .choice small {
@@ -260,9 +279,8 @@
         dialog {
             padding: 0;
             margin: auto;
-            width: min(680px,94vw);
-            max-height: 86vh;
-            max-height: 86dvh;
+            width: min(960px,94vw);
+            max-height: 90dvh;
             background: var(--panel);
             color: var(--ink);
             border: 1px solid var(--line);
@@ -284,13 +302,22 @@
             backdrop-filter: blur(6px)
         }
 
-        .dialog-head {
+        #message, #inbox {
+            width: min(580px,94vw)
+        }
+
+        .titlebar, .dialog-head {
+            padding: 16px 22px;
             position: sticky;
             top: 0;
+            z-index: 2;
             background: var(--panel);
-            padding: 16px 22px;
             border-bottom: 1px solid var(--line);
-            justify-content: space-between
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap
         }
 
         h2 {
@@ -305,49 +332,6 @@
             padding: 22px;
             overflow-wrap: anywhere
         }
-
-        .profile {
-            margin-bottom: 22px
-        }
-
-            .profile p:first-child {
-                color: #ffd38c;
-                font-weight: 800
-            }
-
-        .choices {
-            padding-bottom: 22px
-        }
-
-        .choice {
-            gap: 7px
-        }
-
-            .choice b {
-                display: flex;
-                align-items: center;
-                gap: 12px
-            }
-
-            .choice em {
-                font: 700 14px Arial,sans-serif;
-                background: var(--soft);
-                color: var(--accent);
-                border-radius: 10px;
-                padding: 8px 11px
-            }
-
-            .choice .action {
-                margin-top: 10px
-            }
-
-            .choice:hover {
-                border-color: var(--accent)
-            }
-
-            .choice .action i {
-                font-style: normal
-            }
 
         [role=status], .hint {
             padding: 14px 18px;
@@ -367,30 +351,12 @@
             padding-inline: 0
         }
 
-        .titlebar, .actions, .line, .legend {
+        .actions, .line, .legend {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 12px;
             flex-wrap: wrap
-        }
-
-        dialog {
-            width: min(960px,94vw);
-            max-height: 90dvh
-        }
-
-        #message, #inbox {
-            width: min(580px,94vw)
-        }
-
-        .titlebar, .dialog-head {
-            padding: 16px 22px;
-            position: sticky;
-            top: 0;
-            z-index: 2;
-            background: var(--panel);
-            border-bottom: 1px solid var(--line)
         }
 
         .tools-grid, .row {
@@ -738,23 +704,21 @@
 <body>
     <header>
         <div class="wrap bar">
-            <a class="back" href="@Url.Action("Index", "Dashboard")"><span aria-hidden="true">→</span> العودة للنظرة العامة</a>
+            <a class="back" asp-controller="Dashboard" asp-action="Index"><span aria-hidden="true">→</span> العودة للنظرة العامة</a>
             <span class="brand" dir="ltr">Smart<span>HR</span></span>
             <div class="tools">
                 <button type="button" id="themeSwitch">الوضع النهاري</button>
-                <form method="post" action="@Url.Action("Logout","Dashboard")">
-                    @Html.AntiForgeryToken()
+                <form asp-controller="Dashboard" asp-action="Logout" method="post" asp-antiforgery="true">
                     <button type="submit">تسجيل الخروج</button>
                 </form>
             </div>
         </div>
     </header>
     <main class="wrap">
-
         <section class="profile" aria-labelledby="managerName">
             <div>
                 <p>المدير المباشر</p>
-                <h1 id="managerName">@Model.ManagerName</h1>
+                <h1 id="managerName">@managerName</h1>
                 <p>إدارة الفريق ومتابعة الأداء</p>
             </div>
         </section>
@@ -841,7 +805,6 @@
             </div>
             <p id="staffEmpty" hidden>لا يوجد موظفون مطابقون.</p>
             <small>تظهر أيام الغياب المسجّلة فقط. «غير متاح» يعني عدم توفر مستوى خطر معروف.</small>
-
         </div>
     </dialog>
 
@@ -867,7 +830,6 @@
                     }
                 </div>
             }
-
         </div>
     </dialog>
 
@@ -878,11 +840,11 @@
         </div>
         <div class="content">
             <div class="report-head">
-                <b>تقرير الفريق · @Model.ManagerName · @DateTime.Today.ToString("yyyy/MM/dd")</b>
+                <b>تقرير الفريق · @managerName · @DateTime.Today.ToString("yyyy/MM/dd")</b>
                 <button type="button" id="printReport">طباعة التقرير</button>
             </div>
             <section class="tiles" aria-label="مؤشرات الفريق">
-                <article><small>أعضاء الفريق النشطون</small><strong>@Model.TeamSize</strong></article>
+                <article><small>أعضاء الفريق النشطون</small><strong>@teamSize</strong></article>
                 <article><small>بانتظار المراجعة الأولية</small><strong>@pendingCount</strong></article>
                 <article><small>أيام غياب الفريق هذا الشهر</small><strong>@(staff.Count == 0 ? "—" : staff.Sum(x => x.Absent).ToString())</strong></article>
                 <article><small>خطر مغادرة مرتفع</small><strong>@(measured == 0 ? "—" : high.ToString())</strong></article>
@@ -911,7 +873,7 @@
             {
                 <div class="line"><b>@request.Name</b><span>#@request.Id · @request.Title</span></div>
             }
-            @if (board == null && Model.PendingTeamRequests != null)
+            @if (board == null && Model?.PendingTeamRequests != null)
             {
                 foreach (var text in Model.PendingTeamRequests)
                 {
@@ -931,7 +893,7 @@
                 @foreach (var item in history)
                 {
                     var state = item.Manager == "Rejected" ? (item.Note == "ألغى الموظف الطلب" ? "ألغاه الموظف" : "رفض أولي")
-                    : item.Hr == "Rejected" ? "رفض نهائي" : item.Hr == "Approved" ? "اعتماد نهائي" : "بانتظار الموارد البشرية";
+                        : item.Hr == "Rejected" ? "رفض نهائي" : item.Hr == "Approved" ? "اعتماد نهائي" : "بانتظار الموارد البشرية";
                     <div class="line">
                         <div>
                             <b>@item.Name</b><small>#@item.Id · @item.Title</small>
@@ -944,7 +906,6 @@
                     </div>
                 }
             </div>
-
         </div>
     </dialog>
     @if (canWrite && staff.Count > 0)
@@ -954,8 +915,7 @@
                 <h2 id="messageTitle">التواصل مع الفريق</h2>
                 <button type="button" class="close" aria-label="إغلاق" data-close>×</button>
             </div>
-            <form action="@Url.Action("Send","MultiRole")" method="post" id="messageForm">
-                @Html.AntiForgeryToken()
+            <form asp-controller="MultiRole" asp-action="Send" method="post" asp-antiforgery="true" id="messageForm">
                 <input type="hidden" name="hr" value="false" />
                 <input type="hidden" name="kind" />
                 <label class="wide">
@@ -991,7 +951,7 @@
         (() => {
             'use strict';
             const get = id => document.getElementById(id);
-            const field = (form,key) => form.elements.namedItem(key);
+            const field = (form, key) => form.elements.namedItem(key);
             const rows = [...document.querySelectorAll('[data-member]')];
             const root = document.documentElement;
             const key = 'smarthr_theme_v1';
@@ -999,36 +959,37 @@
                 const light = theme === 'light';
                 root.dataset.theme = light ? 'light' : 'dark';
                 get('themeSwitch').textContent = light ? 'الوضع الليلي' : 'الوضع النهاري';
-                document.querySelector('meta[name="theme-color"]').content = light ? '#f2f6fc' : '#081322';
+                const meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.content = light ? '#f2f6fc' : '#081322';
             }
             applyTheme(root.dataset.theme);
             get('themeSwitch').addEventListener('click', () => {
                 applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
-                try { localStorage.setItem(key,root.dataset.theme); } catch {}
+                try { localStorage.setItem(key, root.dataset.theme); } catch { }
             });
             window.addEventListener('storage', event => {
                 if (event.key === key) applyTheme(event.newValue);
             });
             window.addEventListener('pageshow', event => {
                 if (event.persisted) { location.reload(); return; }
-                try { applyTheme(localStorage.getItem(key)); } catch {}
+                try { applyTheme(localStorage.getItem(key) || root.dataset.theme); } catch { }
             });
             function filterTeam() {
                 const search = get('find').value.trim().toLowerCase();
                 const risk = get('risk').value;
                 const absence = get('absence').value;
                 let count = 0;
-                for(const row of rows){
+                for (const row of rows) {
                     const d = row.dataset;
-                    row.hidden = !d.member.toLowerCase().includes(search) ||
-                        (risk !== '' && d.risk !== risk) || (absence !== '' && d.absence !== absence);
+                    row.hidden = !d.member.toLowerCase().includes(search)
+                        || (risk !== '' && d.risk !== risk) || (absence !== '' && d.absence !== absence);
                     if (!row.hidden) count++;
                 }
                 get('staffCount').textContent = count + ' موظف';
                 get('staffEmpty').hidden = count > 0;
             }
             get('find').addEventListener('input', filterTeam);
-            for (const key of ['risk','absence']) get(key).addEventListener('change',filterTeam);
+            for (const k of ['risk', 'absence']) get(k).addEventListener('change', filterTeam);
 
             for (const button of document.querySelectorAll('.choice')) {
                 button.addEventListener('click', () => {
@@ -1049,15 +1010,15 @@
                 const button = e.target.closest('button');
                 if (!button) return;
                 if (button.hasAttribute('data-close')) button.closest('dialog').close();
-                if(button.dataset.kind) {
+                if (button.dataset.kind) {
                     const form = get('messageForm');
                     if (!form) return;
                     form.reset();
                     const rating = button.dataset.kind === 'تقييم';
-                    field(form,'id').value = button.closest('[data-member]')?.dataset.id || '';
-                    field(form,'kind').value = button.dataset.kind;
-                    field(form,'score').required = rating;
-                    field(form,'score').disabled = get('scoreLabel').hidden = !rating;
+                    field(form, 'id').value = button.closest('[data-member]')?.dataset.id || '';
+                    field(form, 'kind').value = button.dataset.kind;
+                    field(form, 'score').required = rating;
+                    field(form, 'score').disabled = get('scoreLabel').hidden = !rating;
                     get('messageTitle').textContent = rating ? 'تقييم أداء موظف' : 'تنبيه لموظف';
                     get('messageLabel').textContent = rating ? 'ملاحظات على الأداء' : 'نص التنبيه';
                     get('send').textContent = rating ? 'إرسال التقييم' : 'إرسال التنبيه';
@@ -1067,17 +1028,17 @@
 
             const form = get('messageForm');
             if (form) {
-                const body = field(form,'body');
+                const body = field(form, 'body');
                 body.addEventListener('input', () => body.setCustomValidity(''));
                 form.addEventListener('submit', e => {
-                    if (form.dataset.busy) {e.preventDefault();return;}
+                    if (form.dataset.busy) { e.preventDefault(); return; }
                     if (!body.value.trim()) {
                         e.preventDefault();
                         body.setCustomValidity('اكتب نص الرسالة أولًا.');
                         body.reportValidity();
                         return;
                     }
-                    const recipient = field(form,'id').selectedOptions[0].textContent;
+                    const recipient = field(form, 'id').selectedOptions[0]?.textContent ?? '';
                     if (!confirm(get('send').textContent + ' إلى ' + recipient + '؟')) {
                         e.preventDefault();
                         return;

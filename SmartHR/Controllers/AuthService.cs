@@ -58,7 +58,7 @@ namespace SmartHR_Platform.Controllers
             if (matches.Count != 1) return null;
 
             var employee = matches[0];
-            if (employee.Status != "Active" ||
+            if (!string.Equals(employee.Status, "Active", StringComparison.OrdinalIgnoreCase) ||
                 string.IsNullOrWhiteSpace(employee.EmployeeCode) ||
                 string.IsNullOrWhiteSpace(employee.FullName))
                 return null;
@@ -75,11 +75,17 @@ namespace SmartHR_Platform.Controllers
 
             return new AuthenticatedUserSession
             {
-                Identifier = employee.EmployeeCode,
+                Identifier = employee.EmployeeCode.Trim(),
                 DisplayName = employee.FullName.Trim(),
                 Role = role,
-                Department = employee.Department?.DepartmentName?.Trim() ?? "غير محدد"
+                Department = SanitizeDepartmentName(employee.Department?.DepartmentName)
             };
+        }
+
+        private static string SanitizeDepartmentName(string? departmentName)
+        {
+            var trimmed = departmentName?.Trim();
+            return string.IsNullOrWhiteSpace(trimmed) ? "غير محدد" : trimmed;
         }
 
         private bool VerifyPassword(DbEmployee employee, string password)

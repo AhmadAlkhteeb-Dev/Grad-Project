@@ -15,9 +15,10 @@
         ?? new System.Collections.Generic.List<SmartHR.Controllers.Decision>();
     var activeStaff = board?.Staff.Where(e => e.Status == "Active").ToList()
         ?? new System.Collections.Generic.List<SmartHR.Controllers.Person>();
-    var stability = Math.Clamp((double)Model.CompanyStabilityIndex, 0, 100);
+    var stability = Math.Clamp((double)(Model?.CompanyStabilityIndex ?? 0), 0, 100);
     var stabilityWidth = (predictions ? stability : 0).ToString(CultureInfo.InvariantCulture);
-
+    var totalEmployees = Model?.TotalEmployees ?? activeStaff.Count;
+    var totalTurnoverCost = Model?.TotalTurnoverCost ?? 0m;
 
     var result = TempData["WorkResult"] as string;
 }
@@ -31,7 +32,7 @@
     <script>
         (() => {
             let theme = 'dark';
-            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch {}
+            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch { }
             document.documentElement.dataset.theme = theme;
         })();
     </script>
@@ -165,7 +166,7 @@
             }
 
         .profile {
-            margin: clamp(24px,5vw,48px) 0 28px;
+            margin: clamp(24px,5vw,48px) 0 22px;
             padding: clamp(26px,5vw,56px);
             position: relative;
             overflow: hidden;
@@ -186,8 +187,8 @@
                 width: 355px;
                 height: 355px;
                 border: 1px solid #9ed5ff77;
-                border-radius: 50%;
-                transform: translateY(-50%);
+                border-radius: 22%;
+                transform: translateY(-50%) rotate(30deg);
                 box-shadow: 0 0 0 30px #a8d8ff0c,0 0 0 62px #a8d8ff0a;
                 z-index: -1
             }
@@ -196,13 +197,19 @@
                 width: 245px;
                 height: 245px;
                 left: -20px;
-                animation: pulse 6s ease-in-out infinite alternate
+                animation: drift 6s ease-in-out infinite alternate
+            }
+
+            .profile p:first-child {
+                color: #b2d7ff;
+                font-weight: 800
             }
 
         .choices {
             display: grid;
             grid-template-columns: repeat(2,minmax(0,1fr));
-            gap: 18px
+            gap: 18px;
+            padding-bottom: 22px
         }
 
         .choice {
@@ -210,7 +217,7 @@
             flex-direction: column;
             align-items: flex-start;
             text-align: right;
-            gap: 12px;
+            gap: 7px;
             background: var(--panel);
             border: 1px solid var(--line);
             border-radius: 22px;
@@ -225,8 +232,19 @@
             }
 
             .choice b {
+                display: flex;
+                align-items: center;
+                gap: 12px;
                 font-size: 19px;
                 font-weight: 800
+            }
+
+            .choice em {
+                font: 700 14px Arial,sans-serif;
+                background: var(--soft);
+                color: var(--accent);
+                border-radius: 10px;
+                padding: 8px 11px
             }
 
             .choice small {
@@ -250,12 +268,21 @@
             font-size: 18px
         }
 
+        .choice:last-child:nth-child(odd) {
+            grid-column: 1/-1
+        }
+
+        .choice:disabled {
+            cursor: default;
+            opacity: .7;
+            transform: none
+        }
+
         dialog {
             padding: 0;
             margin: auto;
-            width: min(680px,94vw);
-            max-height: 86vh;
-            max-height: 86dvh;
+            width: min(960px,94vw);
+            max-height: 90dvh;
             background: var(--panel);
             color: var(--ink);
             border: 1px solid var(--line);
@@ -277,70 +304,56 @@
             backdrop-filter: blur(6px)
         }
 
-        .dialog-head {
+        #message, #inbox {
+            width: min(580px,94vw)
+        }
+
+        #profile, #stability {
+            width: min(720px,94vw)
+        }
+
+        #account {
+            width: min(500px,94vw)
+        }
+
+        #directory {
+            width: min(1060px,95vw)
+        }
+
+        #adminEditor {
+            width: min(540px,94vw)
+        }
+
+        .titlebar, .dialog-head {
+            padding: 16px 22px;
             position: sticky;
             top: 0;
+            z-index: 2;
             background: var(--panel);
-            padding: 16px 22px;
             border-bottom: 1px solid var(--line);
-            justify-content: space-between
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap
         }
 
-        h2 {
-            font-size: 19px
-        }
+            .titlebar h2, .dialog-head h2 {
+                overflow-wrap: anywhere;
+                min-width: 0;
+                flex: 1;
+                font-size: 19px
+            }
 
         .close {
-            font-size: 13px
+            min-width: 42px;
+            font-size: 18px
         }
 
         .content {
             padding: 22px;
             overflow-wrap: anywhere
         }
-
-        .profile {
-            margin-bottom: 22px
-        }
-
-            .profile p:first-child {
-                color: #b2d7ff;
-                font-weight: 800
-            }
-
-        .choices {
-            padding-bottom: 22px
-        }
-
-        .choice {
-            gap: 7px
-        }
-
-            .choice b {
-                display: flex;
-                align-items: center;
-                gap: 12px
-            }
-
-            .choice em {
-                font: 700 14px Arial,sans-serif;
-                background: var(--soft);
-                color: var(--accent);
-                border-radius: 10px;
-                padding: 8px 11px
-            }
-
-            .choice .action {
-                margin-top: 10px
-            }
-
-            .choice:hover {
-                border-color: var(--accent)
-            }
-
-            .choice .action i {
-                font-style: normal
-            }
 
         [role=status], .hint {
             padding: 14px 18px;
@@ -358,32 +371,6 @@
         .hint {
             background: transparent;
             padding-inline: 0
-        }
-
-        .titlebar, .actions, .line, .legend {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            flex-wrap: wrap
-        }
-
-        dialog {
-            width: min(960px,94vw);
-            max-height: 90dvh
-        }
-
-        #message, #inbox {
-            width: min(580px,94vw)
-        }
-
-        .titlebar, .dialog-head {
-            padding: 16px 22px;
-            position: sticky;
-            top: 0;
-            z-index: 2;
-            background: var(--panel);
-            border-bottom: 1px solid var(--line)
         }
 
         .tools-grid, .row {
@@ -404,7 +391,12 @@
         .line, .row {
             padding: 17px 0;
             border-bottom: 1px solid var(--line);
-            overflow-wrap: anywhere
+            overflow-wrap: anywhere;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap
         }
 
             .line:last-child, .row:last-child {
@@ -416,7 +408,7 @@
                 min-width: 0
             }
 
-            .line p, .dialog-note {
+            .line p {
                 white-space: pre-wrap
             }
 
@@ -427,16 +419,20 @@
             }
 
         .actions {
-            gap: 6px
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 6px;
+            flex-wrap: wrap
         }
 
             .actions button, #send {
-                padding: 9px 14px;
+                padding: 8px 10px;
                 background: #b2d7ff;
                 border: 1px solid transparent;
                 border-radius: 11px;
                 color: #132238;
-                font-size: 14px
+                font-size: 13px
             }
 
             .actions .ghost {
@@ -445,7 +441,7 @@
                 border-color: var(--line)
             }
 
-            .actions button:hover, #send:hover:hover {
+            .actions button:hover, #send:hover {
                 transform: translateY(-2px)
             }
 
@@ -457,17 +453,8 @@
             color: var(--muted)
         }
 
-            .tag.high {
-                background: #8a2036;
-                color: white
-            }
-
-            .tag.medium {
+            .tag.pause {
                 color: var(--gold)
-            }
-
-            .tag.low {
-                color: var(--accent)
             }
 
         input, select, textarea {
@@ -511,56 +498,6 @@
             margin-top: 16px
         }
 
-        .profile:before, .profile:after {
-            border-radius: 22%;
-            transform: translateY(-50%) rotate(30deg)
-        }
-
-        .profile:after {
-            animation: drift 6s ease-in-out infinite alternate
-        }
-
-        @@keyframes drift {
-            to {
-                transform: translateY(-50%) rotate(45deg)
-            }
-        }
-
-        .choice .action {
-            margin-top: auto
-        }
-
-        .choice:last-child:nth-child(odd) {
-            grid-column: 1/-1
-        }
-
-        .choice:disabled {
-            cursor: default;
-            opacity: .7;
-            transform: none
-        }
-
-        .actions {
-            justify-content: flex-start
-        }
-
-            .actions button {
-                font-size: 13px;
-                padding: 8px 10px
-            }
-
-        #profile, #stability {
-            width: min(720px,94vw)
-        }
-
-        #account {
-            width: min(500px,94vw)
-        }
-
-        #directory {
-            width: min(1060px,95vw)
-        }
-
         #profileForm {
             display: grid;
             grid-template-columns: repeat(2,minmax(0,1fr));
@@ -588,13 +525,14 @@
             padding: 20px
         }
 
+        #adminForm {
+            display: grid;
+            gap: 16px
+        }
+
         #toggle[value="Inactive"] {
             background: #ac2849;
             color: white
-        }
-
-        .tag.pause {
-            color: var(--gold)
         }
 
         .scorecard {
@@ -623,20 +561,6 @@
                 font-size: 26px
             }
 
-        .risk {
-            height: 9px;
-            margin: 10px 0;
-            background: var(--line);
-            overflow: hidden;
-            border-radius: 10px
-        }
-
-            .risk i {
-                display: block;
-                height: 100%;
-                background: #df7d43
-            }
-
         .content details {
             margin-block: 20px;
             border-block: 1px solid var(--line);
@@ -653,133 +577,6 @@
             color: var(--muted)
         }
 
-        .titlebar h2, .dialog-head h2 {
-            overflow-wrap: anywhere;
-            min-width: 0;
-            flex: 1
-        }
-
-        .close {
-            min-width: 42px;
-            font-size: 18px
-        }
-
-        @@media(max-width:920px) {
-            .row {
-                grid-template-columns: 1fr 1fr
-            }
-
-            .actions {
-                grid-column: 1/-1
-            }
-        }
-
-        @@media(max-width:590px) {
-            #profileForm, .scorecard {
-                grid-template-columns: 1fr
-            }
-
-            .ring {
-                margin: auto
-            }
-        }
-
-        @@media print {
-            dialog, header, .choices, .hint {
-                display: none !important
-            }
-        }
-
-        @@keyframes enter {
-            from {
-                opacity: 0;
-                transform: translateY(8px)
-            }
-        }
-
-        @@media(max-width:780px) {
-            .row, .tiles, .tools-grid {
-                grid-template-columns: repeat(2,minmax(0,1fr))
-            }
-
-                .tools-grid input {
-                    grid-column: 1/-1
-                }
-
-            .actions {
-                justify-content: flex-start
-            }
-
-            .tag {
-                justify-self: start
-            }
-
-            .choices {
-                gap: 12px
-            }
-
-            .choice {
-                padding: 18px
-            }
-
-            input, textarea, select {
-                font-size: 16px
-            }
-        }
-
-        @@media(max-width:590px) {
-            .bar {
-                justify-content: space-between
-            }
-
-            .tools {
-                width: 100%;
-                justify-content: space-between
-            }
-
-            .choices, .row, .tools-grid {
-                grid-template-columns: 1fr
-            }
-
-            .titlebar, .dialog-head, .content, #messageForm {
-                padding: 14px
-            }
-
-            .profile:before, .profile:after {
-                opacity: .35
-            }
-
-            h2, .choice b {
-                font-size: 17px
-            }
-
-            .line {
-                display: grid;
-                grid-template-columns: 1fr
-            }
-
-            .legend {
-                align-items: stretch;
-                flex-direction: column
-            }
-        }
-
-        @@media(prefers-reduced-motion:reduce) {
-            * {
-                animation: none !important;
-                transition: none !important
-            }
-        }
-
-        #adminEditor {
-            width: min(540px,94vw)
-        }
-
-        #adminForm {
-            display: grid;
-            gap: 16px
-        }
-
         .departure {
             --hr-arc: #ff906f;
             --track: #ffffff24;
@@ -793,7 +590,7 @@
             border-radius: 24px;
             padding: clamp(22px,3vw,38px);
             margin: 0 0 24px;
-            box-shadow: 0 14px 40px #06163415;
+            box-shadow: 0 14px 40px #06163415
         }
 
         html[data-theme=light] .departure {
@@ -869,26 +666,6 @@
             color: inherit
         }
 
-        @@keyframes riskReveal {
-            from {
-                stroke-dasharray: 0 100
-            }
-        }
-
-        @@media(max-width:600px) {
-            .departure {
-                flex-direction: column;
-                gap: 10px;
-                text-align: center
-            }
-        }
-
-        @@media(prefers-reduced-motion:reduce) {
-            .departure .arc {
-                animation: none
-            }
-        }
-
         .departure .risk-copy {
             flex: 1;
             min-width: 0
@@ -947,23 +724,6 @@
                 font-weight: 800
             }
 
-        @@media(max-width:940px) {
-            .departure {
-                flex-wrap: wrap
-            }
-
-                .departure .risk-reasons {
-                    flex: 1 0 100%;
-                    width: 100%
-                }
-        }
-
-        @@media(max-width:600px) {
-            .departure .risk-reasons {
-                flex: auto
-            }
-        }
-
         #recipientFilters {
             display: grid;
             gap: 10px;
@@ -987,9 +747,140 @@
             font-size: 13px
         }
 
+        @@keyframes enter {
+            from {
+                opacity: 0;
+                transform: translateY(8px)
+            }
+        }
+
+        @@keyframes drift {
+            to {
+                transform: translateY(-50%) rotate(45deg)
+            }
+        }
+
+        @@keyframes riskReveal {
+            from {
+                stroke-dasharray: 0 100
+            }
+        }
+
+        @@media(max-width:940px) {
+            .departure {
+                flex-wrap: wrap
+            }
+
+                .departure .risk-reasons {
+                    flex: 1 0 100%;
+                    width: 100%
+                }
+        }
+
+        @@media(max-width:920px) {
+            .row {
+                grid-template-columns: 1fr 1fr
+            }
+
+            .actions {
+                grid-column: 1/-1
+            }
+        }
+
+        @@media(max-width:780px) {
+            .row, .tools-grid {
+                grid-template-columns: repeat(2,minmax(0,1fr))
+            }
+
+                .tools-grid input {
+                    grid-column: 1/-1
+                }
+
+            .tag {
+                justify-self: start
+            }
+
+            .choices {
+                gap: 12px
+            }
+
+            .choice {
+                padding: 18px
+            }
+
+            input, textarea, select {
+                font-size: 16px
+            }
+        }
+
+        @@media(max-width:600px) {
+            .departure {
+                flex-direction: column;
+                gap: 10px;
+                text-align: center
+            }
+
+                .departure .risk-reasons {
+                    flex: auto
+                }
+        }
+
+        @@media(max-width:590px) {
+            .bar {
+                justify-content: space-between
+            }
+
+            .tools {
+                width: 100%;
+                justify-content: space-between
+            }
+
+            .choices, .row, .tools-grid {
+                grid-template-columns: 1fr
+            }
+
+            .titlebar, .dialog-head, .content, #messageForm {
+                padding: 14px
+            }
+
+            .profile:before, .profile:after {
+                opacity: .35
+            }
+
+            h2, .choice b {
+                font-size: 17px
+            }
+
+            .line {
+                display: grid;
+                grid-template-columns: 1fr
+            }
+
+            #profileForm, .scorecard {
+                grid-template-columns: 1fr
+            }
+
+            .ring {
+                margin: auto
+            }
+        }
+
         @@media(max-width:480px) {
             #recipientFilters {
                 grid-template-columns: 1fr
+            }
+        }
+
+        @@media(prefers-reduced-motion:reduce) {
+            * {
+                animation: none !important;
+                transition: none !important
+            }
+        }
+
+        @@media print {
+            dialog, header, .choices, .hint {
+                display: none !important
             }
         }
     </style>
@@ -997,20 +888,17 @@
 <body>
     <header>
         <div class="wrap bar">
-            <a class="back" href="@Url.Action("Index", "Dashboard")"><span aria-hidden="true">→</span> العودة للنظرة العامة</a>
+            <a class="back" asp-controller="Dashboard" asp-action="Index"><span aria-hidden="true">→</span> العودة للنظرة العامة</a>
             <span class="brand" dir="ltr">Smart<span>HR</span></span>
             <div class="tools">
                 <button type="button" id="themeSwitch">الوضع النهاري</button>
-                <form method="post" action="@Url.Action("Logout","Dashboard")">
-                    @Html.AntiForgeryToken()
+                <form asp-controller="Dashboard" asp-action="Logout" method="post" asp-antiforgery="true">
                     <button type="submit">تسجيل الخروج</button>
                 </form>
             </div>
         </div>
     </header>
     <main class="wrap">
-
-
         <section class="profile" aria-labelledby="heading">
             <div>
                 <p>الموارد البشرية</p>
@@ -1151,8 +1039,8 @@
                         <div class="row" data-id="@person.Id" data-name="@person.Name" data-code="@person.Code"
                              data-title="@person.Title" data-dept="@person.DepartmentId" data-state="@person.Status"
                              data-level="@person.Level" data-manager="@person.ManagerId"
-                             data-email="@(canWrite? person.Email: null)"
-                             data-salary="@(canWrite? person.Salary?.ToString(CultureInfo.InvariantCulture) : null)">
+                             data-email="@(canWrite ? person.Email : null)"
+                             data-salary="@(canWrite ? person.Salary?.ToString(CultureInfo.InvariantCulture) : null)">
                             <div><b>@person.Name</b><small>@person.Code · @person.Title</small></div>
                             <div>@person.Department<small>المستوى @person.Level · أيام الغياب هذا الشهر @person.Absent</small></div>
                             <span class="tag @(active ? "" : "pause")">@(active ? "نشط" : "معطّل")</span>
@@ -1206,21 +1094,21 @@
         <div class="content">
             <div class="scorecard">
                 <div class="ring" style="--stability:@(stabilityWidth)%">
-                    <strong>@(predictions? stability.ToString("0.#") + "%" : "—")</strong>
+                    <strong>@(predictions ? stability.ToString("0.#") + "%" : "—")</strong>
                 </div>
                 <div>
-                    <p>الحسابات النشطة في الشركة · @Model.TotalEmployees</p>
+                    <p>الحسابات النشطة في الشركة · @totalEmployees</p>
                     <small>@(predictions ? "الاستقرار يساوي 100% مطروحًا منها متوسط احتمال المغادرة." : "لا تتوفر تنبؤات لحساب الاستقرار.")</small>
                 </div>
             </div>
             <details>
                 <summary>تكلفة الدوران الوظيفي</summary>
-                <b>@Model.TotalTurnoverCost.ToString("C")</b>
+                <b>@totalTurnoverCost.ToString("C")</b>
                 <p>قيمة تجريبية ثابتة لعرض المؤشر فقط.</p>
             </details>
             @if (ViewBag.ReadOnly is true)
             {
-                <a class="back" href="@Url.Action("ExportExecutiveReport", "Dashboard")">تنزيل التقرير التنفيذي</a>
+                <a class="back" asp-controller="Dashboard" asp-action="ExportExecutiveReport">تنزيل التقرير التنفيذي</a>
             }
         </div>
     </dialog>
@@ -1231,8 +1119,7 @@
                 <h2 id="adminHeading">تعديل بيانات الموظف</h2>
                 <button type="button" class="close" data-close aria-label="إغلاق">×</button>
             </div>
-            <form class="content" id="adminForm" method="post" action="@Url.Action("AdminEdit","MultiRole")">
-                @Html.AntiForgeryToken()
+            <form class="content" id="adminForm" asp-controller="MultiRole" asp-action="AdminEdit" method="post" asp-antiforgery="true">
                 <input type="hidden" name="id" />
                 <label>الاسم الكامل<input name="fullName" required maxlength="150" /></label>
                 <label>المسمّى الوظيفي<input name="jobTitle" required maxlength="100" /></label>
@@ -1245,8 +1132,7 @@
         <dialog id="profile" aria-labelledby="profileTitle">
             <div class="titlebar"><h2 id="profileTitle">ملف الموظف</h2><button type="button" class="close" aria-label="إغلاق" data-close>×</button></div>
             <p id="profileHelp"></p>
-            <form action="@Url.Action("ProfileChange","MultiRole")" method="post" id="profileForm" autocomplete="off">
-                @Html.AntiForgeryToken()
+            <form asp-controller="MultiRole" asp-action="ProfileChange" method="post" asp-antiforgery="true" id="profileForm" autocomplete="off">
                 <input type="hidden" name="id" />
                 <label>الاسم الكامل<input name="Name" required maxlength="150" /></label>
                 <label>البريد الوظيفي<input name="Email" type="email" required maxlength="150" dir="ltr" /></label>
@@ -1285,8 +1171,7 @@
         <dialog id="account" aria-labelledby="accountTitle">
             <div class="titlebar"><h2 id="accountTitle">إدارة الحساب</h2><button type="button" class="close" aria-label="إغلاق" data-close>×</button></div>
             <p id="accountHelp"></p>
-            <form action="@Url.Action("Account","MultiRole")" method="post" id="accountForm">
-                @Html.AntiForgeryToken()
+            <form asp-controller="MultiRole" asp-action="Account" method="post" asp-antiforgery="true" id="accountForm">
                 <input type="hidden" name="id" />
                 <div class="actions">
                     <button type="submit" name="state" id="toggle"></button>
@@ -1295,8 +1180,7 @@
         </dialog>
         <dialog id="message" aria-labelledby="messageTitle">
             <div class="titlebar"><h2 id="messageTitle">إرسال تنبيه</h2><button type="button" class="close" aria-label="إغلاق" data-close>×</button></div>
-            <form action="@Url.Action("Send","MultiRole")" method="post" id="messageForm">
-                @Html.AntiForgeryToken()
+            <form asp-controller="MultiRole" asp-action="Send" method="post" asp-antiforgery="true" id="messageForm">
                 <input type="hidden" name="hr" value="true" />
                 <input type="hidden" name="kind" />
                 <div id="recipientFilters" hidden>
@@ -1356,16 +1240,16 @@
             const byId = id => document.getElementById(id);
             const field = (form, key) => form.elements.namedItem(key);
             const recipientForm = byId('messageForm');
-            const recipientSelect = recipientForm && field(recipientForm,'id');
+            const recipientSelect = recipientForm && field(recipientForm, 'id');
             const pools = recipientSelect ? Array.from(recipientSelect.querySelectorAll('optgroup'), group => ({
                 group, role: group.id === 'managerOptions' ? 'Manager' : 'Employee',
                 options: Array.from(group.children)
             })) : [];
             function matchRecipients() {
                 const selected = recipientSelect.value;
-                const achievement = field(recipientForm,'kind').value === 'إنجاز';
-                const norm = text => text.toLowerCase().replace(/[٠-٩]/g, n => String(n.charCodeAt(0)-1632))
-                    .replace(/[أإآ]/g,'ا').replace(/[ً-ْـ]/g,'').trim();
+                const achievement = field(recipientForm, 'kind').value === 'إنجاز';
+                const norm = text => text.toLowerCase().replace(/[٠-٩]/g, n => String(n.charCodeAt(0) - 1632))
+                    .replace(/[أإآ]/g, 'ا').replace(/[ً-ْـ]/g, '').trim();
                 const term = achievement ? '' : norm(byId('recipientQuery').value);
                 const dept = achievement ? '' : byId('recipientDept').value;
                 const role = achievement ? 'Employee' : byId('recipientRole').value;
@@ -1383,9 +1267,9 @@
                 byId('send').disabled = count === 0;
             }
             if (recipientForm) {
-                byId('recipientQuery').addEventListener('input',matchRecipients);
-                byId('recipientQuery').addEventListener('keydown',e => { if(e.key === 'Enter') e.preventDefault(); });
-                for (const key of ['recipientDept','recipientRole']) byId(key).addEventListener('change',matchRecipients);
+                byId('recipientQuery').addEventListener('input', matchRecipients);
+                byId('recipientQuery').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+                for (const key of ['recipientDept', 'recipientRole']) byId(key).addEventListener('change', matchRecipients);
             }
             const rows = [...document.querySelectorAll('.row[data-id]')];
             function refresh() {
@@ -1393,7 +1277,7 @@
                 let count = 0;
                 for (const row of rows) {
                     const d = row.dataset;
-                    row.hidden = ![d.name,d.title,d.code].join(' ').toLowerCase().includes(term)
+                    row.hidden = ![d.name, d.title, d.code].join(' ').toLowerCase().includes(term)
                         || !!(byId('dept').value && d.dept !== byId('dept').value)
                         || !!(byId('state').value && d.state !== byId('state').value);
                     if (!row.hidden) count++;
@@ -1402,8 +1286,8 @@
                 byId('empty').hidden = count > 0;
             }
             if (byId('find')) {
-                byId('find').addEventListener('input',refresh);
-                for (const id of ['dept','state']) byId(id).addEventListener('change',refresh);
+                byId('find').addEventListener('input', refresh);
+                for (const id of ['dept', 'state']) byId(id).addEventListener('change', refresh);
                 refresh();
             }
             const root = document.documentElement;
@@ -1412,19 +1296,20 @@
                 const light = theme === 'light';
                 root.dataset.theme = light ? 'light' : 'dark';
                 byId('themeSwitch').textContent = light ? 'الوضع الليلي' : 'الوضع النهاري';
-                document.querySelector('meta[name="theme-color"]').content = light ? '#f2f6fc' : '#081b3d';
+                const meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.content = light ? '#f2f6fc' : '#081b3d';
             }
             applyTheme(root.dataset.theme);
             byId('themeSwitch').addEventListener('click', () => {
                 applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
-                try { localStorage.setItem(key,root.dataset.theme); } catch {}
+                try { localStorage.setItem(key, root.dataset.theme); } catch { }
             });
             window.addEventListener('storage', event => {
                 if (event.key === key) applyTheme(event.newValue);
             });
             window.addEventListener('pageshow', event => {
                 if (event.persisted) { location.reload(); return; }
-                try { applyTheme(localStorage.getItem(key)); } catch {}
+                try { applyTheme(localStorage.getItem(key) || root.dataset.theme); } catch { }
             });
 
             function profile(d) {
@@ -1434,28 +1319,28 @@
                 byId('profileTitle').textContent = d.name + ' · ' + d.code;
                 byId('profileHelp').textContent = 'المستوى الحالي ' + d.level + ' · للنقل اختر القسم والمدير ثم احفظ البيانات.';
                 byId('promote').hidden = byId('promote').disabled = d.state !== 'Active';
-                for (const [key,prop] of Object.entries({id:'id',Name:'name',Email:'email',Title:'title',Salary:'salary',Department:'dept',Manager:'manager'}))
-                    field(form,key).value = d[prop] ?? '';
+                for (const [k, prop] of Object.entries({ id: 'id', Name: 'name', Email: 'email', Title: 'title', Salary: 'salary', Department: 'dept', Manager: 'manager' }))
+                    field(form, k).value = d[prop] ?? '';
                 byId('profile').showModal();
             }
             document.addEventListener('click', event => {
                 const button = event.target.closest('button');
                 if (!button) return;
                 const d = button.closest('.row')?.dataset;
-                if (button.hasAttribute('data-close')) {button.closest('dialog').close();return;}
+                if (button.hasAttribute('data-close')) { button.closest('dialog').close(); return; }
                 if (button.dataset.open) byId(button.dataset.open).showModal();
                 if (button.hasAttribute('data-admin-edit') && d) {
                     const form = byId('adminForm');
                     if (!form) return;
-                    field(form,'id').value = d.id;
-                    field(form,'fullName').value = d.name;
-                    field(form,'jobTitle').value = d.title;
+                    field(form, 'id').value = d.id;
+                    field(form, 'fullName').value = d.name;
+                    field(form, 'jobTitle').value = d.title;
                     byId('adminHeading').textContent = d.name + ' · ' + d.code;
                     byId('adminEditor').showModal();
                 }
                 if (button.hasAttribute('data-edit')) profile(d);
                 if (button.hasAttribute('data-account')) {
-                    field(byId('accountForm'),'id').value = d.id;
+                    field(byId('accountForm'), 'id').value = d.id;
                     byId('accountTitle').textContent = d.name + ' · ' + d.code;
                     const active = d.state === 'Active';
                     byId('toggle').value = active ? 'Inactive' : 'Active';
@@ -1469,10 +1354,10 @@
                     const form = byId('messageForm');
                     form.reset();
                     const achievement = button.dataset.message === 'إنجاز';
-                    field(form,'kind').value = button.dataset.message;
+                    field(form, 'kind').value = button.dataset.message;
                     byId('recipientFilters').hidden = achievement;
                     matchRecipients();
-                    field(form,'id').value = d?.id || '';
+                    field(form, 'id').value = d?.id || '';
                     byId('messageTitle').textContent = achievement ? 'إضافة إنجاز لموظف' : 'إرسال تنبيه';
                     byId('bodyLabel').textContent = achievement ? 'وصف الإنجاز' : 'نص التنبيه';
                     byId('send').textContent = achievement ? 'حفظ الإنجاز' : 'إرسال التنبيه';
@@ -1482,15 +1367,17 @@
             document.querySelectorAll('dialog form').forEach(form => {
                 form.addEventListener('submit', event => {
                     const button = event.submitter;
-                    if (!button || form.dataset.busy) {event.preventDefault(); return;}
-                    if (form === byId('messageForm') && !field(form,'body').value.trim()) {
-                        event.preventDefault(); field(form,'body').focus(); return;
+                    if (!button || form.dataset.busy) { event.preventDefault(); return; }
+                    if (form === byId('messageForm') && !field(form, 'body').value.trim()) {
+                        event.preventDefault(); field(form, 'body').focus(); return;
                     }
 
-                    const recipient = form === byId('adminForm') ? byId('adminHeading').textContent : form === byId('messageForm')
-                        ? field(form,'id').selectedOptions[0].textContent
-                        : form === byId('profileForm') ? byId('profileTitle').textContent : byId('accountTitle').textContent;
-                    if (!confirm(button.textContent.trim() + ' · ' + recipient + '؟')) {event.preventDefault(); return;}
+                    const recipient = form === byId('adminForm')
+                        ? byId('adminHeading').textContent
+                        : form === byId('messageForm')
+                            ? (field(form, 'id').selectedOptions[0]?.textContent ?? '')
+                            : form === byId('profileForm') ? byId('profileTitle').textContent : byId('accountTitle').textContent;
+                    if (!confirm(button.textContent.trim() + ' · ' + recipient + '؟')) { event.preventDefault(); return; }
                     form.dataset.busy = 'true';
                 });
             });

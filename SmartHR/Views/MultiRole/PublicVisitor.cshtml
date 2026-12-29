@@ -1,6 +1,11 @@
 ﻿@model SmartHR_Platform.Models.PublicVisitorViewModel
 @{
     Layout = null;
+    var isRegistered = Model?.IsRegistered == true;
+    var platformTitle = string.IsNullOrWhiteSpace(Model?.PlatformTitle) ? "SmartHR Enterprise" : Model.PlatformTitle;
+    var publicMessage = string.IsNullOrWhiteSpace(Model?.PublicMessage)
+        ? "منصة موحّدة لإدارة شؤون الموظفين، متابعة الطلبات، والاطلاع على المؤشرات المؤسسية."
+        : Model.PublicMessage;
 }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -8,6 +13,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101d3d" />
+    <script>
+        (() => {
+            let theme = 'dark';
+            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch { }
+            document.documentElement.dataset.theme = theme;
+        })();
+    </script>
     <title>الرئيسية - الزائر - SmartHR</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -50,12 +62,19 @@
             margin: 0;
         }
 
-        a {
+        a, button {
             color: inherit;
             text-decoration: none;
+            font: inherit;
         }
 
-            a:focus-visible {
+        button {
+            border: 0;
+            background: transparent;
+            cursor: pointer;
+        }
+
+            a:focus-visible, button:focus-visible {
                 outline: 3px solid #769dff;
                 outline-offset: 5px;
             }
@@ -69,7 +88,7 @@
             width: min(1160px, calc(100% - 56px));
             margin-inline: auto;
         }
-        /* Top navigation */
+
         .masthead {
             position: relative;
             isolation: isolate;
@@ -146,6 +165,32 @@
             font-weight: 600;
         }
 
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .theme-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            padding: 8px 14px;
+            font-size: 13px;
+            font-weight: 700;
+            border-radius: 11px;
+            border: 1px solid #ffffff45;
+            background: #ffffff14;
+            color: #fff;
+            transition: background .2s, border-color .2s;
+        }
+
+            .theme-btn:hover {
+                background: #ffffff26;
+                border-color: #fff;
+            }
+
         .login-link {
             display: inline-flex;
             align-items: center;
@@ -167,7 +212,7 @@
                 transform: translateY(-2px);
                 box-shadow: 0 9px 22px #07162e42;
             }
-        /* Public hero */
+
         .hero {
             display: grid;
             grid-template-columns: minmax(0,1fr) minmax(210px,.37fr);
@@ -289,7 +334,7 @@
                 bottom: 26px;
                 left: 28px;
             }
-        /* Workspaces */
+
         .main {
             flex: 1;
             position: relative;
@@ -343,7 +388,7 @@
             padding: 23px;
             border: 1px solid var(--line);
             border-radius: 18px;
-            background: #fff;
+            background: var(--surface);
             overflow: hidden;
             position: relative;
             transition: transform .25s, box-shadow .25s, border-color .25s;
@@ -485,11 +530,11 @@
         .portal:hover .portal-action span:last-child {
             transform: translateX(-4px);
         }
-        /* Footer */
+
         .footer {
             border-top: 1px solid var(--line);
             color: var(--muted);
-            background: #f9fbff;
+            background: var(--surface);
             padding: 19px 0;
         }
 
@@ -506,6 +551,25 @@
             color: var(--ink);
             font-weight: 700;
         }
+
+        html[data-theme="dark"] {
+            --ink: #f4f7ff;
+            --muted: #b6c5e2;
+            --line: #27375a;
+            --background: #0b1326;
+            --surface: #131f3b;
+            --shadow: 0 18px 50px rgba(2,6,18,.45);
+        }
+
+            html[data-theme="dark"] .portal.manager {
+                --accent: #b7a6ff;
+                --tint: #251f49;
+            }
+
+            html[data-theme="dark"] .portal.hr {
+                --accent: #8fc0f5;
+                --tint: #1b314a;
+            }
 
         @@media (max-width: 900px) {
             .hero {
@@ -591,7 +655,7 @@
                 letter-spacing: 1.4px;
             }
 
-            .login-link {
+            .login-link, .theme-btn {
                 padding: 7px 11px;
                 font-size: 12px;
             }
@@ -620,20 +684,23 @@
                     <span class="brand-sub">ENTERPRISE</span>
                 </span>
             </div>
-            <a href="/Dashboard/Login" class="login-link">تسجيل الدخول <span aria-hidden="true">←</span></a>
+            <div class="nav-actions">
+                <button type="button" class="theme-btn" id="themeSwitch">الوضع النهاري</button>
+                <a asp-controller="Dashboard" asp-action="Login" class="login-link">تسجيل الدخول <span aria-hidden="true">←</span></a>
+            </div>
         </nav>
 
         <div class="container hero">
             <div class="hero-text">
                 <div class="hero-eyebrow">
                     <span>بوابة الزوار العامة</span>
-                    @if (Model.IsRegistered)
+                    @if (isRegistered)
                     {
                         <span class="registered">حساب مسجل</span>
                     }
                 </div>
-                <h1>@Model.PlatformTitle</h1>
-                <p>@Model.PublicMessage</p>
+                <h1>@platformTitle</h1>
+                <p>@publicMessage</p>
             </div>
             <div class="hero-visual" aria-hidden="true">
                 <div class="orbit"></div>
@@ -652,21 +719,21 @@
                 <p>انتقل إلى البوابة المناسبة لدورك الوظيفي.</p>
             </div>
             <div class="portal-grid">
-                <a href="/MultiRole/Employee" class="portal employee">
+                <a asp-controller="MultiRole" asp-action="Employee" class="portal employee">
                     <span class="role-icon person" aria-hidden="true"></span>
                     <h3>بوابة الموظف</h3>
                     <p>تقديم الطلبات الوظيفية ومتابعة المعاملات الشخصية.</p>
                     <div class="portal-action"><span>دخول بوابة الموظف</span><span aria-hidden="true">←</span></div>
                 </a>
 
-                <a href="/MultiRole/Manager" class="portal manager">
+                <a asp-controller="MultiRole" asp-action="Manager" class="portal manager">
                     <span class="role-icon briefcase" aria-hidden="true"></span>
                     <h3>المدير المباشر</h3>
                     <p>متابعة طلبات الفريق والقرارات والإجراءات الإدارية.</p>
                     <div class="portal-action"><span>دخول لوحة المدير</span><span aria-hidden="true">←</span></div>
                 </a>
 
-                <a href="/MultiRole/HR" class="portal hr">
+                <a asp-controller="MultiRole" asp-action="HR" class="portal hr">
                     <span class="role-icon team" aria-hidden="true"></span>
                     <h3>الموارد البشرية</h3>
                     <p>الوصول إلى التقارير والمؤشرات وإدارة الموارد البشرية.</p>
@@ -681,5 +748,27 @@
             <span>منصة الموارد البشرية المؤسسية</span>
         </div>
     </footer>
+    <script>
+        (() => {
+            const root = document.documentElement;
+            const key = 'smarthr_theme_v1';
+            const btn = document.getElementById('themeSwitch');
+            function applyTheme(value) {
+                const light = value === 'light';
+                root.dataset.theme = light ? 'light' : 'dark';
+                if (btn) btn.textContent = light ? 'الوضع الليلي' : 'الوضع النهاري';
+                const meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.content = light ? '#f5f7fc' : '#101d3d';
+            }
+            applyTheme(root.dataset.theme);
+            btn?.addEventListener('click', () => {
+                applyTheme(root.dataset.theme === 'light' ? 'dark' : 'light');
+                try { localStorage.setItem(key, root.dataset.theme); } catch { }
+            });
+            window.addEventListener('storage', e => {
+                if (e.key === key) applyTheme(e.newValue);
+            });
+        })();
+    </script>
 </body>
 </html>

@@ -1,6 +1,18 @@
 ﻿@{
-    ViewData["Title"] = "Privacy Policy";
+    ViewData["Title"] = "سياسة الخصوصية";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<section dir="rtl" class="space-y-4">
+    <h1>@ViewData["Title"]</h1>
+    <p>
+        تلتزم منصة <strong>SmartHR</strong> بحماية بيانات الموظفين وسجلات الطلبات والصلاحيات وفق سياسات الوصول المعتمدة داخل المؤسسة.
+    </p>
+    <ul>
+        <li><strong>الجلسات والأمان:</strong> تُدار الجلسات مع عزل الأدوار وحماية النماذج ضد التزوير (Anti-Forgery)، مع تجنب تخزين البيانات الحساسة في المتصفح.</li>
+        <li><strong>البلاغات والتدقيق:</strong> تُعامل البلاغات السرية وسجلات التدقيق وفق مستوى الصلاحية المخصص لكل دور.</li>
+        <li><strong>الاستفسارات:</strong> في حال وجود أي ملاحظة حول الخصوصية أو الصلاحيات، يُرجى التواصل مع فريق تقنية المعلومات أو الموارد البشرية.</li>
+    </ul>
+    <p>
+        <a asp-controller="Dashboard" asp-action="PublicHome">العودة إلى بوابة الخدمات الوظيفية</a>
+    </p>
+</section>

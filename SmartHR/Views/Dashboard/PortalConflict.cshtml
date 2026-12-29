@@ -1,14 +1,31 @@
 ﻿@{
     Layout = null;
     Context.Response.StatusCode = 403;
-    Context.Response.Headers["Cache-Control"] = "no-store";
+    Context.Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
+    Context.Response.Headers["Pragma"] = "no-cache";
+
+    var returnUrl = ViewData["ReturnUrl"] as string;
+    var backUrl = (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        ? returnUrl
+        : (Url.Action("Index", "Dashboard") ?? "/");
 }
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101729" />
+    <script>
+        (() => {
+            let theme = 'dark';
+            try { if (localStorage.getItem('smarthr_theme_v1') === 'light') theme = 'light'; } catch { }
+            document.documentElement.dataset.theme = theme;
+        })();
+    </script>
     <title>تبديل الحساب | SmartHR</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
     <style>
         * {
             box-sizing: border-box
@@ -21,7 +38,7 @@
             display: grid;
             place-items: center;
             padding: 20px;
-            font: 16px/1.85 Tahoma,Arial,sans-serif;
+            font: 16px/1.85 Cairo,Tahoma,Arial,sans-serif;
             color: #f8fbff;
             background: radial-gradient(ellipse at 75% 10%,#193663,transparent 58%),#081328
         }
@@ -80,7 +97,7 @@
             border-radius: 13px;
             padding: 12px;
             font: inherit;
-            font-weight: bold;
+            font-weight: 700;
             font-size: 15px;
             text-decoration: none;
             cursor: pointer;
@@ -109,6 +126,48 @@
             outline: 3px solid #ffcf81;
             outline-offset: 3px
         }
+
+        html[data-theme=light] body {
+            color: #14284c;
+            background: radial-gradient(ellipse at 75% 10%,#dbeafe,transparent 60%),#eef4ff
+        }
+
+        html[data-theme=light] main {
+            background: #ffffff;
+            border-color: #c8d8ee;
+            box-shadow: 0 20px 60px #13285418
+        }
+
+        html[data-theme=light] header {
+            color: #14284c
+        }
+
+            html[data-theme=light] header span {
+                color: #2056c6
+            }
+
+        html[data-theme=light] p {
+            color: #475b78
+        }
+
+        html[data-theme=light] a {
+            background: #2056c6;
+            color: #ffffff
+        }
+
+            html[data-theme=light] a:hover {
+                background: #18449e
+            }
+
+        html[data-theme=light] button {
+            color: #172c52;
+            border-color: #b7c8e0;
+            background: #f8faff
+        }
+
+            html[data-theme=light] button:hover {
+                background: #e8f0fc
+            }
     </style>
 </head>
 <body>
@@ -119,12 +178,18 @@
             <path d="M2 21v-2a6 6 0 0 1 6-6h2m4-1h8l-3-3m3 9h-8l3 3" />
         </svg>
         <h1>أنت مسجّل الدخول من بوابة أخرى</h1>
-        <p>تقدر ترجع إلى لوحة حسابك الحالي، أو تسجّل الخروج وتختار بوابة ثانية من الصفحة الرئيسية.</p>
-        <a href="@Url.Action("Index", "Dashboard")">العودة إلى حسابي</a>
-        <form method="post" action="@Url.Action("Logout", "Dashboard")" asp-antiforgery="false">
-            @Html.AntiForgeryToken()
+        <p>يمكنك الرجوع إلى لوحة حسابك الحالي، أو تسجيل الخروج واختيار بوابة أخرى من الصفحة الرئيسية.</p>
+        <a href="@backUrl">العودة إلى حسابي</a>
+        <form asp-controller="Dashboard" asp-action="Logout" method="post" asp-antiforgery="true">
             <button type="submit">تسجيل الخروج واختيار بوابة أخرى</button>
         </form>
     </main>
+    <script>
+        (() => {
+            const light = document.documentElement.dataset.theme === 'light';
+            const meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.content = light ? '#eef4ff' : '#101729';
+        })();
+    </script>
 </body>
 </html>
